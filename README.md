@@ -20,7 +20,7 @@ Svelte 5 + SvelteKit 2 skill. Runes, components, routing, data loading, state ma
 
 Tauri v2 desktop and mobile skill. Architecture, security model (capabilities, permissions, scopes, CSP), IPC bridge (commands, events, channels, state), plugin ecosystem (30+ official plugins), desktop patterns (multi-window, tray, menus, sidecars), mobile (Android, iOS), build pipeline, code signing, and updater. Uses WebFetch for official docs lookup. 3 slash commands (`/scd-tauri:scaffold`, `/scd-tauri:audit`, `/scd-tauri:debug`).
 
-### [scd-flutter](./scd-flutter/) `v0.8.0`
+### [scd-flutter](./scd-flutter/) `v0.9.0`
 
 Dart 3.x and Flutter 3.44+, in **seven skills with disjoint trigger scopes** — a question asked by a
 developer should load exactly one. `dart-idioms` holds the language and the standard library, and

@@ -5,6 +5,7 @@ that something else is wrong.
 
 Sources reflect **Flutter 3.44**: `Element.updateChild` and the `Key` subclass dartdocs on
 api.flutter.dev, plus *Inside Flutter* (docs.flutter.dev/resources/inside-flutter).
+`resources/inside-flutter` unchanged at flutter/website 93d76062 (2026-12-18).
 
 ## The matching algorithm
 

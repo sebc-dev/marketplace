@@ -5,16 +5,22 @@ description: |
   session. This skill fills the Repository; it does not decide that one exists.
   Use when writing or reviewing a Repository, Service, API client, DTO or mapper; when
   a request needs a timeout, a retry or cancellation; when a transport error must map onto a
-  Result; when tokens expire or a refresh races; when choosing or wiring a local database or
-  key-value store; when data must survive offline; or when JSON serialisation or build_runner
-  misbehaves.
+  Result; when signing in through OAuth or a passkey, when tokens expire or a refresh races,
+  or when pinning a certificate; when choosing or wiring a local database or key-value store;
+  when data must survive offline; or when JSON serialisation or build_runner misbehaves.
 ---
 
 # Flutter data layer
 
-Reference: **Flutter 3.44.0** · Dart SDK **3.12.x**. Package status is the most perishable
+Reference: **Flutter 3.50.3** · Dart **3.14.x**. Package status is the most perishable
 content in this plugin — every package claim carries its verification date, and the
 persistence half is re-checked at each Flutter stable.
+
+Read the project's own versions before applying a version-bound rule: the `environment:` block
+of `pubspec.yaml` (`sdk:` lower bound = the package's language version; `flutter:` when
+present), and `flutter --version` for the installed SDK (it prints Flutter, Dart and DevTools).
+
+Canonical sources: https://docs.flutter.dev/data-and-backend/persistence/choose-a-database
 
 This skill answers **how to fill the Repository**, not whether it should exist.
 `flutter-architecture` prescribes *that* a Repository exists and *which* boundaries it
@@ -106,11 +112,17 @@ in-flight refresh and replays once it completes.** A single `Completer` held by 
 does it. Add a replay guard — a flag on the request — so a request that already retried once
 cannot loop.
 
+Under refresh-token rotation — which RFC 9700 makes the authorization server's duty for public
+clients, and the only option with `flutter_appauth` since it has no DPoP — this is not optional:
+a lost or duplicated refresh invalidates the session. AppAuth's native SDKs serialise refreshes
+per auth state; `flutter_appauth`'s `token()` bypasses that state, so the lock is written in
+Dart.
+
 > **[PRACTITIONER, Medium] — not a prescription.**
 > Flutter prescribes nothing here. `dio` supplies `QueuedInterceptorsWrapper`, which serialises
-> error handling so simultaneous 401s stack behind one refresh, and the "flag + queue /
-> `Completer`" pattern is practitioner-established. The API exists; the pattern is not endorsed
-> as the recommended approach.
+> error handling so simultaneous 401s stack behind one refresh, and the pattern is
+> practitioner-established, with AppAuth's own serialisation as documented precedent. The API
+> exists; the pattern is not endorsed as the recommended approach.
 > *What would lift this:* an official Flutter prescription, or `dio` documentation raising
 > `QueuedInterceptorsWrapper` from an API to a recommended pattern.
 
@@ -128,6 +140,13 @@ Swapping in a platform client **changes behaviour**, not just performance: reque
 honouring a system VPN or proxy, and caching follows platform rules. That is usually the point,
 and it is worth knowing before a support ticket says "it works on wifi but not on the corporate
 network".
+
+**Platform pinning does not reach `dart:io`.** Neither Dart 3.14.3 nor the 3.50.3 engine reads
+Android's `network_security_config.xml` (`pin-set`, `trust-anchors`, user CAs) or iOS ATS
+`NSPinnedDomains` (established in code for Android, inferred and untested for iOS) — a pin
+declared there does not protect `HttpClient` or `package:http`'s `IOClient`. Pinning `dart:io`
+means trusted anchors in a `SecurityContext`, or a platform client:
+[`references/network-security.md`](references/network-security.md).
 
 ## Offline-first
 
@@ -167,19 +186,26 @@ not an in-app `WebView`: an embedded web view can read the credentials and provi
 attacker with the device file system cannot read the token. They do not mean the token is safe
 on a device the attacker controls.
 
-> **[PRACTITIONER, Medium] — not a prescription.**
-> Third-party AppSec analysis (Talsec) reports that data encrypted with Keystore-held keys
-> remains reachable on a **rooted device, in a repackaged app, or through a runtime hooking
-> framework** — the keys are usable by whatever runs as the app. No official Flutter document
-> states these non-guarantees.
-> *What would lift this:* a threat-model section on docs.flutter.dev/security, or a
-> `flutter_secure_storage` README stating its limits explicitly.
+`flutter_secure_storage` **11** removed the deprecated algorithms and `encryptedSharedPreferences`
+— data written with them is unreadable after a direct upgrade: migrate through 10.x first
+(`checkUpgradeStatus()`, 11.1.0, reports the loss). Detail:
+[`references/auth-and-tokens.md`](references/auth-and-tokens.md).
+
+**What storing does not buy, now stated officially:** the Android Keystore documentation says
+that an attacker who compromises the app process *"might be able to use the app's keys"*, and one
+who compromises the OS *"might be able to use any app's Android Keystore keys"* — without
+extracting them. On iOS the Keychain is AES-256-GCM, arbitrated by `securityd`, presence ACLs
+are evaluated in the Secure Enclave, and `ThisDeviceOnly` items are copied into backups but
+unusable on another device `[OFFICIAL]`. StrongBox is *"not necessary"* for most apps.
 
 **Biometrics are a presence gate, not a key.** `local_auth` answers "is the enrolled user here
 right now"; it does not encrypt anything, and an item unlocked after authentication can stay
-readable. Code that "protects" a token with biometrics alone has bought a UI prompt, not
-confidentiality. Short-lived tokens and server-side revocation are what actually limit the blast
-radius.
+readable. Its maintainer: *"local_auth isn't intended for encryption use cases"* (#105158). A
+biometric check not bound to a key is bypassable (OWASP MASWE-0020, MASTG-TEST-0327); a
+key-bound path exists — `flutter_secure_storage` 11.2 `AndroidOptions.biometric` creates an
+auth-bound key used through a `CryptoObject` — but its defaults weaken it, and Darwin enables no
+biometry unless asked: [`references/auth-and-tokens.md`](references/auth-and-tokens.md).
+Short-lived tokens and server-side revocation are what actually limit the blast radius.
 
 Redirect URI setup per platform, splitting `authorize` from `token`, and token storage layout:
 [`references/auth-and-tokens.md`](references/auth-and-tokens.md).
@@ -196,25 +222,47 @@ Both branches, with the mixing hazard and the trade in full:
 
 ## Choosing a local database
 
-Two of the popular options are unmaintained. Facts first, dated, because that is what is
-sourceable `[MAINTAINER, High]` — verified 2026-08-03:
+**Flutter now publishes a choice guide** — *Choose a database for your Flutter app* (since
+2026-10-13; retouched three times, doctrine unchanged): Cloud Firestore and Firebase SQL Connect
+are the *"recommended default"* for cloud-synced data; locally it names only `sqflite`, `drift`,
+`shared_preferences` and `flutter_secure_storage`, and separates the first two — *"sqflite for
+direct SQL queries, or drift for type-safe Dart queries, reactive data streams, and schema
+migrations across mobile, desktop, and web"* — without ranking them `[OFFICIAL]`. It names
+neither ObjectBox, Hive CE nor Isar. Maintenance facts, verified 2026-12-19:
 
 | Package | Status |
 |---|---|
-| `sqflite` | Maintained. Raw SQL over SQLite, async API |
-| `drift` | Maintained. Typed SQL over SQLite, reactive `.watch()` queries, documented isolate support |
-| `objectbox` | Maintained. NoSQL object store |
-| `isar` | **Abandoned.** Last stable 3.1.0+1, 25 April 2023. Issue isar/isar #1689 (opened 7 January 2025) states verbatim *"Obviously, Isar is abandoned by @simc"* and points only to a *"Community Fork led by @vicenterusso"*. What remains is community forks — isar-community v3, isar_plus v4 — and 4.0.0-dev prereleases |
-| `hive` | **Dormant.** Superseded in practice by the community fork `hive_ce` (Hive Community Edition) |
+| `sqflite` | Maintained (2.4.8). Raw SQL over SQLite, async API |
+| `drift` | Maintained (2.36.0). Typed SQL over SQLite, reactive `.watch()` queries, documented isolate support |
+| `objectbox` | Maintained (5.3.2; 6.0.0-rc.1 since 2026-11-24). NoSQL object store |
+| `isar` | **Abandoned.** Last stable 3.1.0+1, 25 April 2023. Issue isar/isar #1689 (opened 7 January 2025) states verbatim *"Obviously, Isar is abandoned by @simc"* and points only to a *"Community Fork led by @vicenterusso"*. What remains is community forks — isar-community v3, isar_plus v4 — and 4.0.0-dev prereleases. Not flagged `isDiscontinued` — the registry flag does not measure activity |
+| `isar_community` | Maintenance fork (3.4.1): *"focusing primarily on bug fixes and small updates for version 3"* |
+| `hive` | **Dormant** — no stable since 2022-06-30; use `hive_ce` (2.25.1) |
+
+**Shipping on `isar` 3.1.0+1 has a deadline**: `isar_flutter_libs` 3.1.0+1 is 4 KB-aligned
+(third-party measurement) and Play blocks updates without 16 KB page support from
+**2027-02-01** for apps targeting API 35+ (`flutter-build-release`); `isar_community` added
+16 KB support in 3.2.0-dev.1.
 
 The one thing that follows from those facts without inventing a recommendation: **do not start a
 new project on an unmaintained package**, and popularity is not maintenance — Isar and Hive are
 still widely cited precisely because they were once the popular answer.
 
+> **[NOT DOCUMENTED] — do not assert either way.** As of 2026-12-20, no maintainer text says that
+> a database created by `isar` 3.1.0+1 opens with the `isar_community` fork — its CHANGELOG,
+> README and repository tree at 3.4.1 are silent on the on-disk format. Verify by opening a copy
+> of the production database with the fork before migrating.
+
+> **[NOT DOCUMENTED] — do not assert either way.** As of 2026-12-20, no ObjectBox maintainer text
+> establishes encryption at rest for Dart: the CHANGELOG up to 6.0.0-rc.1 and the FAQ are silent,
+> and issue objectbox/objectbox-dart #221 ("Encryption") is open with no maintainer reply since 2023.
+
 > **[PRACTITIONER, Low] — not a prescription.**
 > Beyond maintenance status, no neutral comparison of these databases exists. The one structured
-> comparison, `drift`'s FAQ, is **acknowledged as biased by its own maintainer** (Simon Binder),
-> and Flutter publishes no guidance choosing between them.
+> comparison, `drift`'s FAQ, is **acknowledged as biased by its own maintainer** (Simon Binder);
+> the official guide differentiates `sqflite` and `drift` without ranking them, and *drift +
+> `sqlite3` 3.x as the default local database* is a practitioner synthesis (two blogs), never an
+> official position.
 > *What would lift this:* a neutral published comparison, or an official Flutter position.
 
 What is decidable from documented capability rather than preference: relational queries and
@@ -258,10 +306,11 @@ When a question sits near a seam, decide which side it falls on before answering
 Official documentation is thinnest here and the third-party ecosystem most dominant. Say what
 has no prescription, and what would lift it — an unlabelled claim gets obeyed as one.
 
-Boxed where they appear above: concurrent refresh-token serialisation, comparative criteria
-between local databases, and secure-storage non-guarantees on a compromised device. Still
-unwritten, and silent when it is: at-rest encryption of a local database and its key handling —
-generation, loss, recovery. That area carries no implied rule either way.
+Boxed where they appear above: concurrent refresh-token serialisation and comparative criteria
+between local databases. At-rest encryption of a drift database is now documented by its
+maintainer ([`references/local-databases.md`](references/local-databases.md)); **key
+handling — generation, loss, recovery — is still unwritten**, and carries no implied rule
+either way.
 
 The line that governs all of them: dated **facts** are stated normally — Isar's abandonment is a
 fact, not a flag — while a **recommendation** built on those facts is not.
@@ -276,4 +325,12 @@ fact, not a flag — while a **recommendation** built on those facts is not.
   `authorizeAndExchangeCode` flow and why `offline_access` matters, splitting `authorize` from
   `token` and the `code_verifier`/`nonce` reuse constraint, per-platform redirect URI
   configuration, a table of what to store where, and why logout means revocation rather than
-  local deletion.
+  local deletion; the client secret, refresh under rotation and the Dart-side lock, RFC 7009
+  revocation, Auth Tab, `flutter_secure_storage` 11 migration and biometric defaults, passkeys.
+- [`references/local-databases.md`](references/local-databases.md) — wiring and pitfalls per
+  engine: drift dependencies, encryption and web, sqflite, hive_ce writes, the isar →
+  isar_community rename, engines without web, Firestore offline. Load when wiring, encrypting,
+  migrating or moving a local database to web.
+- [`references/network-security.md`](references/network-security.md) — what `dart:io` does with
+  the platform trust stores, how to pin it, and the official positions on whether to pin. Load
+  when pinning certificates or when a request fails only behind a corporate CA or proxy.

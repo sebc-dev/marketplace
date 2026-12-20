@@ -1,7 +1,20 @@
 # Dart 3 features, async, and API design
 
 Source levels: **[OFFICIAL]** dart.dev / Effective Dart · **[TOOLED]** enforced by a lint
-rule · **[PRACTICE]** widespread but unnormed. Reference SDK Dart 3.12.x.
+rule · **[PRACTICE]** widespread but unnormed. Reference SDK Dart 3.12.x. Primary-constructor
+and concise-syntax passages re-sourced against Dart 3.14 (2026-12-19).
+
+- [Records](#records)
+- [Patterns and destructuring](#patterns-and-destructuring)
+- [Class modifiers](#class-modifiers)
+- [Switch expressions and exhaustiveness](#switch-expressions-and-exhaustiveness)
+- [Extension types (Dart 3.3)](#extension-types-dart-33)
+- [Async and error handling](#async-and-error-handling)
+- [Naming](#naming)
+- [Constructors](#constructors) — including primary constructors (language ≥ 3.13)
+- [Immutability, equality, `copyWith`](#immutability-equality-copywith)
+- [Libraries, visibility, documentation](#libraries-visibility-documentation)
+- [Recurring mistakes flagged by Effective Dart](#recurring-mistakes-flagged-by-effective-dart)
 
 ## Records
 
@@ -245,7 +258,12 @@ Lints: `camel_case_types`, `constant_identifier_names`, `non_constant_identifier
   redundantly.
 - Use initializing formals (`this.x`) instead of assigning in the body, and super
   parameters (`super.x`) to forward to the parent.
-- No `new` (long removed). `.new` only for a named tear-off.
+- No `new` in instance-creation expressions (long removed); `.new` only for a named
+  tear-off. From language 3.13, `new` / `factory` return as the **concise
+  constructor-declaration syntax** in the class body — Effective Dart *"PREFER using
+  concise constructor syntax"* (libraries at language ≥ 3.13 only; lint
+  `unnecessary_type_name_in_constructor`). A concise named constructor takes no dot:
+  `new _internal(this.name)`.
 - Use `;` rather than `{}` for an empty constructor body.
 
 ```dart
@@ -260,6 +278,59 @@ Lints: `prefer_const_constructors`, `prefer_const_declarations`,
 `prefer_const_constructors_in_immutables`, `unnecessary_const`, `unnecessary_new`,
 `use_super_parameters`, `prefer_initializing_formals`, `empty_constructor_bodies`,
 `matching_super_parameters`. **[OFFICIAL]**
+
+The lints born in 3.13 — `use_declaring_parameters`, `unnecessary_primary_constructor_body`,
+`unnecessary_const_in_enum_constructor`, `empty_container_bodies`,
+`unnecessary_type_name_in_constructor`, `initialize_in_field_declaration` — are stable and
+have a fix, but sit in **none** of `core` / `recommended` / `flutter`; `very_good_analysis`
+11.x enables them; `lints` `7.0.0-wip` (unpublished, 2026-12-19) adds none of them.
+**[OFFICIAL]**
+
+### Primary constructors (language ≥ 3.13)
+
+The class header declares the constructor; `final`/`var` on a parameter makes it a
+**declaring parameter**, which induces the field.
+
+```dart
+class Point(final int x, final int y);
+
+class Checked(var int x, var int y) {
+  this : assert(x >= 0 && y >= 0) {
+    print('Checked at ($x, $y)');
+  }
+}
+
+enum Color(final String hex) {
+  red('#FF0000'),
+  green('#00FF00'),
+}
+```
+
+- A class with a primary constructor has **no other non-redirecting generative
+  constructor** (extension types excepted): *"all other non-factory constructors for the
+  class must redirect to it"*.
+- An enum's primary constructor is implicitly `const`; writing `const` is allowed but
+  redundant — whereas a classic enum constructor must carry it.
+- The body `this : <initializer list> { ... }` (or `this : ...;`) holds validation and
+  initialization.
+- **Doc comment**: put it on the `this` block in the body — *"If you put the doc comment
+  above the class header, it applies to the entire class, not just the primary
+  constructor"*. A body kept only for its doc comment may conflict with
+  `unnecessary_primary_constructor_body` under `public_member_api_docs` (seen on one
+  project).
+- The Dart team gives three reasons you *might prefer* an in-body constructor —
+  preferences, not rules: a cluttered header (type parameters, `extends`, `with`,
+  `implements`); several constructors with none clearly primary; a private fundamental
+  constructor. (The official page nonetheless calls a private primary constructor such as
+  `Point._` *"A common pattern"*.)
+- Before converting a class that a code generator consumes, check that generator's
+  changelog — Serverpod 4.0.x rejected converted endpoints, simple_routes had to extend
+  its generator `[PRACTITIONER]`. Riverpod documents nothing about primary constructors
+  on a `@riverpod` class: keep `class X extends _$X` without a header (see
+  `flutter-architecture`).
+
+**[OFFICIAL]** (dart.dev `language/primary-constructors`, blog "Bringing Primary
+Constructors to Dart", 2026-08-20)
 
 ## Immutability, equality, `copyWith`
 

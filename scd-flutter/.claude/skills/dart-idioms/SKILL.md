@@ -1,19 +1,29 @@
 ---
 name: dart-idioms
 description: |
-  Dart 3.x language and standard library — the language layer, and the only skill here
-  that applies in any Dart project, Flutter or not (CLI, server, package).
-  Use when writing or reviewing .dart code; when null safety or type promotion fails;
-  when choosing between a record and a class; when a sealed switch stops being
-  exhaustive or an extension type does not enforce its invariant; when an async error is
-  swallowed or a future goes unawaited; when using the test package's matchers and async
-  semantics; or when configuring analysis_options.yaml and picking a lint ruleset.
+  Dart 3.x language and core-library questions, in any Dart project, Flutter or not (CLI,
+  server, package). Dart changed at every release from 3.0 to 3.14, so this is the
+  reference for any question on how Dart code type-checks, compiles or behaves at
+  runtime, however small: generics, dynamic, exceptions, visibility, naming and patterns
+  included. Use when a Dart error or an analyzer message needs explaining; when null
+  safety, type promotion or a late field misbehaves; when choosing between a record and
+  a class; when a sealed switch stops being exhaustive, a class modifier or a mixin is
+  rejected, or an extension type does not enforce its invariant; when writing a
+  constructor, equality or copyWith; when an async error is swallowed, a future goes
+  unawaited or a Stream matcher of the test package confuses; when configuring
+  analysis_options.yaml, picking a lint ruleset or losing a rule to an SDK upgrade; or
+  when moving a package to a newer Dart language version or preparing it for Dart 4.
 ---
 
 # Dart 3.x idioms
 
-Reference SDK: Dart **3.12.x**. Ruleset versions: `lints` 6.1.0, `flutter_lints` 6.0.0,
-`very_good_analysis` 10.2.0 (verified summer 2026 — re-check on every SDK bump).
+Reference SDK: Dart **3.14.x** (stable 3.14.4, released 2026-12-15; Flutter 3.50.3 embeds
+3.14.3). Ruleset versions: `lints` 6.1.0, `flutter_lints` 6.0.0, `very_good_analysis` 11.1.0
+(verified 2026-12-19 — re-check on every SDK bump).
+
+Canonical sources: `https://dart.dev/changelog` · `https://dart.dev/resources/whats-new` ·
+`https://dart.dev/tools/linter-rules` · `https://dart.dev/resources/dart-4-migration` ·
+`https://dart.dev/llms.txt` (index of the site's pages).
 
 ## Critical rules
 
@@ -57,9 +67,15 @@ These change what code gets written. Apply before writing any Dart.
     memory; messages are copied, so large or non-serializable payloads cost.
 13. **Override `==` ⇒ override `hashCode`.** Never put custom equality on a mutable
     class. The `==` parameter is already non-nullable `Object` — no manual null test.
-14. **Do not generate primary constructors or private named parameters.** Both are
-    documented as experimental/new in the 3.12 cycle. Confirm the experiment flag and
-    language version first.
+14. **Read the language version before choosing constructor syntax.** The package's
+    `environment.sdk` lower bound in `pubspec.yaml` decides, not the installed SDK.
+    Primary constructors and the concise `new`/`factory` constructor syntax are stable
+    from language **3.13** (Dart 3.13, 2026-08-12) and are never a default: *"We don't
+    think of primary constructors as inherently superior to in-body constructors"* (Dart
+    team blog, 2026-08-20) `[OFFICIAL]`. From language 3.13, `final`/`var` on a
+    non-declaring parameter is a compile error (`extraneous_modifier`) — remove it, or
+    `dart fix`. Never enable the `use_primary_constructors` lint. Private named
+    parameters: check the minimum language version before use.
 
 ## Record or class
 
@@ -141,8 +157,14 @@ nothing beyond it, which is why the table above states the disagreement rather t
 it. *What would lift this:* a dart.dev position on the contested rules — a third-party ruleset
 asserting one does not count.
 
-Primary constructors and private named parameters being experimental in the 3.12 cycle is a
-dated fact, not a recommendation either way.
+**Two official texts disagree on the `strict-*` modes.** The Dart 3.13.0 CHANGELOG says
+`no_raw_types` / `no_dynamic_casts` *replace* `strict-raw-types` / `strict-casts`;
+dart.dev/tools/analysis (last commit 2026-12-09) still recommends all three modes, and
+`very_good_analysis` 11.1.0 keeps them without enabling the two lints. Keep the three modes (as
+the config above does); swapping `strict-raw-types` for `no_raw_types` is an option, not a
+default — `no_dynamic_casts` is narrower than `strict-casts`, and enabling mode + lint
+doubles the reports (both third-party observations, `[PRACTITIONER]`). *What would lift this:*
+dart.dev stating the intent.
 
 ## References
 
@@ -156,9 +178,13 @@ Load one when the work reaches that depth. Each is self-contained.
   async and isolates, error handling, API design and naming, `==`/`hashCode`,
   `copyWith`, doc comments, library organization.
 - [`references/lints-tooling.md`](references/lints-tooling.md) — the three official
-  rulesets and their deltas, `lints` 5.0→6.1 evolution, `very_good_analysis` exclusions
-  with their stated reasons, noisy lints, Dart 3 breaking changes, removed lints,
-  experimental features not to rely on.
+  rulesets and their deltas, `lints` 5.0→6.1 evolution, `very_good_analysis` 11.x delta
+  and exclusions with their stated reasons, noisy lints, Dart 3.0 and Dart 3.13/3.14
+  breaking changes, `dart migrate` versus `dart fix`, removed lints, experimental
+  features not to rely on.
+- [`references/dart-4-readiness.md`](references/dart-4-readiness.md) — what Dart 4 removes
+  at the language and library level, with the detection and fix for each. Load when
+  bumping a package's SDK constraint, removing pre-3.0 code, or auditing for Dart 4.
 
 ## Symptom index
 
@@ -177,3 +203,6 @@ Load one when the work reaches that depth. Each is self-contained.
 | Lint rule not found / removed after SDK bump | [lints-tooling.md](references/lints-tooling.md) |
 | Two lint rules fighting each other | [lints-tooling.md](references/lints-tooling.md) |
 | `_` no longer readable as a variable | [lints-tooling.md](references/lints-tooling.md) |
+| `extraneous_modifier` on a parameter after a language bump | [lints-tooling.md](references/lints-tooling.md) |
+| A promotion that compiled before an SDK upgrade is rejected | [types-null-safety.md](references/types-null-safety.md) |
+| `deprecated_member_use` on `dart:mirrors`, or a pre-3.0 constraint that no longer resolves | [dart-4-readiness.md](references/dart-4-readiness.md) |

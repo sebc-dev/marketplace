@@ -6,17 +6,29 @@ description: |
   Use when scaffolding a project or deciding where a new file or entry-point variant goes; when
   choosing a state mechanism by scope (setState / ViewModel / Repository / Riverpod / BLoC);
   when wiring dependency injection or the Result and Command patterns; when reviewing for layer
-  violations; when a BuildContext is used after an await; when asking whether something works
+  violations; when calling native code through Pigeon, FFIgen, JNIgen or a platform channel;
+  when a BuildContext is used after an await; when asking whether something works
   on web and desktop and how far to adapt per platform; or when packaging, signing or
   notarising a desktop app.
 ---
 
 # Flutter app architecture
 
-Reference: the official architecture guide, reflecting **Flutter 3.44.0** (stable
-2026-05-18; pages updated 2026-05-05). Since 2024 Flutter has an official architecture
-position — every pre-2024 "Clean Architecture in Flutter" article must be positioned
-relative to it, not merged into it.
+Reference: the official architecture guide, **re-diffed against flutter/website 93d76062
+(2026-12-18, Flutter 3.50.3)**: the core pages (`guide`, `index`, `command`, `result`,
+`offline-first`, `key-value-data`, `case-study/testing`) received no commit since
+2026-05-05; only `case-study/ui-layer` changed in substance (its Command package
+suggestion). Since 2024 Flutter has an official architecture position — every pre-2024
+"Clean Architecture in Flutter" article must be positioned relative to it, not merged into
+it.
+
+Read the project's own versions before applying a version-bound rule: the `environment:`
+block of `pubspec.yaml` (`sdk:` lower bound = the package's language version; `flutter:` when
+present), and `flutter --version` for the installed SDK (it prints Flutter, Dart and DevTools).
+
+Canonical sources: `https://docs.flutter.dev/app-architecture` ·
+`https://docs.flutter.dev/platform-integration/web/wasm` · `https://docs.flutter.dev/interop`
+· `https://docs.flutter.dev/llms.txt`.
 
 ## What the guide prescribes, and what it deliberately leaves open
 
@@ -188,8 +200,11 @@ can be tiny and a tablet huge.
 (`Switch.adaptive`, `AlertDialog.adaptive`, `showAdaptiveDialog`), which swap in the Cupertino
 component keyed on `ThemeData.platform` rather than on the real device, and cover individual
 controls, never a screen. That decision, the full matrix, conditional imports, federated
-plugins, FFI limits, web/desktop/mobile specifics and packaging:
-[`references/platform-targets.md`](references/platform-targets.md).
+plugins, FFI limits, web and mobile specifics:
+[`references/platform-targets.md`](references/platform-targets.md); shipping `--wasm`:
+[`references/web-wasm.md`](references/web-wasm.md); desktop windowing and packaging:
+[`references/desktop.md`](references/desktop.md); choosing an interop mechanism:
+[`references/native-interop.md`](references/native-interop.md).
 
 ## The async gap
 
@@ -257,12 +272,21 @@ boundary is boxed where it appears, in [`references/platform-targets.md`](refere
 ## References
 
 - [`references/state-mechanisms.md`](references/state-mechanisms.md) — setState,
-  ChangeNotifier, ValueNotifier, InheritedWidget, provider, Riverpod 3.0, flutter_bloc:
+  ChangeNotifier, ValueNotifier, InheritedWidget, provider, Riverpod 3.x, flutter_bloc:
   mental model, guide compatibility, verified maintenance status, when to choose and when
   to avoid each; the canonical ViewModel, Result, Command and MultiProvider code; go_router.
 - [`references/platform-targets.md`](references/platform-targets.md) — the
   desktop/web/mobile matrix, responsive vs adaptive, the `.adaptive` constructors and how far
   to adapt before duplicating (with the open-boundary box), platform channels, federated
-  plugins, FFI, conditional imports, web renderers and Wasm, SEO position, PWA/service worker,
-  desktop windowing and packaging, mobile lifecycle and permissions, and the areas where no
-  authoritative source exists.
+  plugins, FFI, conditional imports, web basics (renderers, URL strategy, SEO, PWA), mobile
+  lifecycle and permissions, undocumented areas.
+- [`references/native-interop.md`](references/native-interop.md) — Pigeon (channels vs
+  native interop), FFIgen, JNIgen: status, configuration, traps, stale-example markers.
+  Load when calling native code from Dart — Pigeon, FFIgen, JNIgen, build hooks.
+- [`references/desktop.md`](references/desktop.md) — governance, engine, multi-window,
+  `window_manager`/`tray_manager`, menus, packaging, notarisation, Flathub. Load when
+  targeting, packaging, signing, notarising or updating a desktop app, or before using a
+  windowing or tray package.
+- [`references/web-wasm.md`](references/web-wasm.md) — who gets Wasm, version floor, kill
+  switch, headers, symbolication, measurements. Load when deciding whether to ship `--wasm`,
+  or debugging a Wasm build in production.

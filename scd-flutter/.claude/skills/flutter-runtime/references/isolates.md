@@ -7,6 +7,11 @@ The Dart-language view — isolates not sharing memory, messages being copied, `
 itself — belongs to `dart-idioms`. This file is the Flutter-application layer above it:
 docs.flutter.dev/perf/isolates and dart.dev/language/isolates `[OFFICIAL]`.
 
+- [One-shot versus persistent](#one-shot-versus-persistent)
+- [Calling plugins from an isolate](#calling-plugins-from-an-isolate)
+- [Large buffers without a copy](#large-buffers-without-a-copy)
+- [Web has none of this](#web-has-none-of-this)
+
 ## One-shot versus persistent
 
 `Isolate.run` (and `compute()`, its Flutter-flavoured predecessor) spawns an isolate, runs one

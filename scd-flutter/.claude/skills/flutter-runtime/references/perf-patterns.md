@@ -7,6 +7,12 @@ tool · **[PRACTITIONER]** recognised maintainer/GDE · **[WIDESPREAD]** common 
 Read this only after the overlay has told you **which graph is red** — the fix differs
 entirely between a UI-red and a raster-red frame.
 
+- [UI thread — build cost](#ui-thread--build-cost)
+- [Raster thread — scene complexity](#raster-thread--scene-complexity)
+- [Layout](#layout)
+- [Review checklist](#review-checklist)
+- [Version-dependent divergences](#version-dependent-divergences)
+
 ## UI thread — build cost
 
 ### Build granularity
@@ -38,15 +44,14 @@ class _PageState extends State<Page> {
 **Reasoning.** `build()` can be invoked very frequently whenever ancestors rebuild.
 **[OFFICIAL]** Confidence: High.
 
-### `const` and widgets over functions
+### Widgets over functions
 
-**Statement.** Use `const` constructors wherever possible; prefer a `StatelessWidget` to a
-helper function for reusable pieces of UI.
+**Statement.** Prefer a `StatelessWidget` to a helper function for reusable pieces of UI.
 
-**Fix/tooling.** Enable the `flutter_lints` recommended set to be reminded — rule
-`prefer_const_constructors`. `const` lets Flutter short-circuit most of a rebuild.
+**`const`.** Not a lever to chase — see rule 2 of *First levers on the UI thread* in the skill
+body.
 
-**Reasoning.** Widgets — especially `const` ones — outperform functions because they enable
+**Reasoning.** Widgets outperform functions because they enable
 subtree short-circuiting and instance caching. A function returning a `Widget` gets neither.
 **[OFFICIAL]** Confidence: High.
 
@@ -178,7 +183,6 @@ OFFICIAL for `ResizeImage`/`cacheWidth`]** Confidence: Medium.
 
 ## Review checklist
 
-- Are constructors `const` wherever possible — is `prefer_const_constructors` enabled?
 - Is every `setState` as low in the subtree as it can be?
 - Is `AnimatedBuilder`'s static subtree passed as `child` rather than built in the `builder`?
 - Do large lists and grids use `.builder`?
@@ -188,10 +192,17 @@ OFFICIAL for `ResizeImage`/`cacheWidth`]** Confidence: Medium.
 
 ## Version-dependent divergences
 
-- **Impeller vs Skia.** Impeller has been the default on iOS and Android API 29+ since 3.27
-  (2024-12-11). On Android below Vulkan it falls back to the legacy OpenGL renderer; on iOS
-  Impeller is the only engine (no switch back to Skia); the web still uses Skia
-  (CanvasKit/skwasm). **Any pre-Impeller shader-jank advice is historical.**
+- **Impeller vs Skia.** Impeller is the default on iOS and Android API 29+ (since 3.27) and on
+  macOS, Linux and Windows (since 3.47; per-platform disable procedure on `perf/impeller`). On
+  Android without a usable Vulkan driver the automatic fallback (API 29+) is **Impeller OpenGL
+  ES, never Skia**; Skia OpenGL ES is used only below API 29, on Vivante GPUs, or with
+  `EnableImpeller=false` in the manifest — so an `EnableImpeller=false` A/B compares Impeller
+  (Vulkan or GLES) with Skia, not Vulkan with GLES (engine source read at the 3.50.3 tag). In
+  3.50.3 Vulkan is ruled out before any context is created on emulators, Huawei devices,
+  MediaTek below vendor API 32 and a list of SoCs, and since #193875 drivers known to be bad are
+  rejected as soon as the physical device is identified. Forcing a backend exists only in debug
+  and profile. iOS: Impeller only. Web: Skia (CanvasKit/skwasm). **Any pre-Impeller shader-jank
+  advice is historical.**
 - **Performance gain figures.** Values of the "−70% dropped frames" kind circulating in blog
   posts are **not sourced with a published methodology** and **must not** drive an
   optimisation decision. No gain figure is quoted in this document, for that reason.

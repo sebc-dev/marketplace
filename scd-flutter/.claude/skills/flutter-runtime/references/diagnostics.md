@@ -7,6 +7,15 @@ Everything here is read **in profile mode on a physical device**, except the `de
 which only work in debug mode and therefore inform layout and repaint questions — never
 timing.
 
+- [Hot reload: what is not replayed](#hot-reload-what-is-not-replayed)
+- [DevTools views](#devtools-views)
+- [Performance overlay](#performance-overlay)
+- [`debug*` flags](#debug-flags)
+- [Diagnosing a leak](#diagnosing-a-leak)
+- [Automated performance tests in CI](#automated-performance-tests-in-ci)
+- [Web caveat](#web-caveat)
+- [Recommended sequence](#recommended-sequence)
+
 ## Hot reload: what is not replayed
 
 *"a hot reload causes all the existing widgets to rebuild. Only code involved in the rebuilding
@@ -48,6 +57,14 @@ so it is a hook for re-deriving debug state, never a place to sequence anything.
 - Also available: **Network view**, **Logging view**, **Debugger**, **App size tool**.
 
 **[OFFICIAL]** Confidence: High.
+
+DevTools on the stable channel is **2.61.0** (Dart 3.14.0-3.14.3 / Flutter 3.50.x); 2.62 and
+2.63 are published on the site but in no stable — their notes (legacy Provider screen removed;
+Performance files unreadable by older versions) do not apply to 3.50.3. The *legacy inspector*
+option was removed in 2.58.0: the old inspector's Layout Explorer is no longer documented.
+2.61.0: WebSocket support in the Network profiler; the widget's `file.dart:line:column` in the
+Inspector; an explicit message that rebuild tracking is unavailable in profile mode; Network
+capturing nothing after a hot restart, fixed. (As of 2026-12-19.)
 
 ## Performance overlay
 
@@ -143,13 +160,13 @@ generate timeline events on the web. **[OFFICIAL]** Confidence: High.
    the overlay, reproduce the interaction, capture a DevTools timeline. Change nothing without
    a baseline. **Stopping rule:** if the frame is already *"well under 16ms total in profile
    mode"*, stop.
-2. **Facing jank** — follow the red fork: UI red → CPU profiler, then reduce rebuilds, add
-   `const`, pass `AnimatedBuilder`'s `child`. Raster red → hunt `saveLayer`, opacity, clips.
+2. **Facing jank** — follow the red fork: UI red → CPU profiler, then reduce rebuilds, pass
+   `AnimatedBuilder`'s `child`. Raster red → hunt `saveLayer`, opacity, clips.
 3. **Suspecting a leak** — Memory view, diff snapshots around the interaction, aim for the
    allocation site, add the missing `dispose`, enable `cancel_subscriptions`.
 4. **For tests** — mirror `lib/` in `test/`, one scenario per test with a real assertion,
    control time with `fakeAsync`/`pump(Duration)`, wrap plugins, run goldens through Alchemist
-   on Linux CI, enforce a coverage threshold with `very_good_coverage`.
+   on Linux CI, enforce a coverage threshold (tooling: `flutter-testing`).
 5. **In CI** — add a `traceAction`/`watchPerformance` integration test with a distinct
    `reportKey` and JSON export to catch frame regressions.
 

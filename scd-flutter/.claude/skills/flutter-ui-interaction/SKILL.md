@@ -4,23 +4,41 @@ description: |
   Flutter interaction and presentation — the API surface and the final look of a rendered widget:
   animating, responding to a gesture, a key or a pointer, theming, annotating a UI for accessibility.
   Use when building or reviewing an animation, a theme, a form or text field, a Semantics
-  annotation or a translation; when a gesture is swallowed by a parent, a shortcut never fires,
-  hover, a mouse cursor or a right-click does nothing or focus lands on the wrong widget; when a
-  layout breaks at a large text scale or in RTL; or when a Hero transition or drag target does
-  nothing.
+  annotation, a translation or a widget preview; when migrating imports from material.dart or
+  cupertino.dart to material_ui or cupertino_ui; when a gesture is swallowed by a parent, a
+  shortcut never fires, hover, a mouse cursor or a right-click does nothing or focus lands on the
+  wrong widget; when a layout breaks at a large text scale or in RTL; or when a Hero transition or
+  drag target does nothing.
 ---
 
 # Flutter interaction and presentation
 
-Reference: **Flutter 3.44.0** (docs updated 2026-05-05) · Dart SDK **3.12.x**.
+Reference: **Flutter 3.50.3** (docs re-diffed 2026-12-18) · Dart **3.14.x** · `material_ui` 1.14.0 / `cupertino_ui` 1.1.8.
+
+Read the project's own versions before applying a version-bound rule: the `environment:` block of
+`pubspec.yaml` (`sdk:` lower bound = the package's language version; `flutter:` when present), and
+`flutter --version` for the installed SDK (it prints Flutter, Dart and DevTools).
+
+Canonical sources: https://docs.flutter.dev/release/breaking-changes/material-ui-and-cupertino-ui ·
+https://docs.flutter.dev/tools/widget-previewer
 
 Scope in one sentence: **everything that touches user interaction and the final presentation of
 a widget that is already rendered.** Not what the framework does to render it, not where the code
 lives.
 
-**Material 3 is the default.** `ThemeData.useMaterial3` has been `true` by default since
-Flutter 3.16 `[OFFICIAL, High]`. Any advice presenting Material 2 as the default — including
-advice an agent would produce from memory — is invalidated.
+**Material now lives in `package:material_ui`, and Material 3 is still its default.**
+`package:flutter/material.dart` and `cupertino.dart` are deprecated at library level
+(`@Deprecated('Use package:material_ui/material_ui.dart instead. This feature was deprecated after
+v3.47.0-0.0.pre.')`), their framework copies frozen since 3.44; no removal date or version is
+published `[OFFICIAL]`. The official texts disagree on *when* it was deprecated — the freeze post
+says "the stable release after 3.44" (3.47), the annotation "after v3.47.0-0.0.pre", the migration
+guide and *What's new* "formally deprecated in Flutter 3.50". New code imports
+`package:material_ui/material_ui.dart` (and `cupertino_ui`); `flutter create` at 3.50.3 already
+does. In `material_ui` 1.14.0, `ThemeData.useMaterial3` is still present, `true` by default and not
+deprecated — *"A temporary flag … In the long run this flag will be deprecated"* (package source;
+the docs page that stated the default has dropped the section); only `copyWith`'s parameter is
+deprecated, and its removal (#197687) has no version. Any advice presenting Material 2 as the
+default is invalidated. Migrating an existing app or package: `references/material-ui-migration.md`.
 
 ## Animations: which family, and the ticker rule
 
@@ -49,6 +67,12 @@ which is `flutter-runtime`'s checklist.
 > **only as a PNG image**, detail delegated to a video and a blog post; the two definitions above
 > are the whole of the normative prose.
 > *What would lift this:* a textual transcription of that decision tree.
+
+From the official animation pages (re-diffed 2026-12-18) `[OFFICIAL]`: `TweenAnimationBuilder` is the
+implicit route for a property no `AnimatedFoo` covers; `repeat()` is infinite unless given `count`;
+the `TickerFuture` returned by `forward`/`repeat` **stays incomplete when the animation is
+cancelled** — await `.orCancel` to get a rejection instead; prefer `repeat(reverse: true)` to a
+status listener that flips direction; prefer `FadeTransition` to `Opacity` driven by a rebuild.
 
 ## The gesture arena
 
@@ -197,6 +221,9 @@ this is annotation rather than new UI.
 | `MergeSemantics` | Present a composite as **one** node — an icon plus its caption read as a single control |
 | `ExcludeSemantics` | Remove purely decorative content from the tree |
 
+`Semantics(header: true)` is a no-op on iOS and Android since 3.47 — use `headingLevel` (> 0)
+`[OFFICIAL]`. `IgnorePointer.ignoringSemantics` was removed in 3.50 (deprecated since 3.8).
+
 **`textScaleFactor` is deprecated — use `TextScaler`** `[OFFICIAL, High]`. *"Use of textScaleFactor
 was deprecated in preparation for the upcoming nonlinear text scaling support. This feature was
 deprecated after v3.12.0-2.0.pre."* The reason is behavioural, not cosmetic: Android 14 scales
@@ -220,6 +247,10 @@ assembled by concatenation breaks in any language whose word order differs.
 landed in 3.28.0-0.0.pre, stable in **3.32.0**, and `package:flutter_gen` support is removed.
 Any tutorial referencing `.dart_tool/flutter_gen/` or the `synthetic-package` option is
 describing a setup that no longer exists.
+
+Since 3.50 the Material and Cupertino localizations of `flutter_localizations` are deprecated in
+favour of `material_ui`'s / `cupertino_ui`'s, and `gen-l10n` is broken in 3.50.0 and 3.50.1 — use
+3.50.2+ and regenerate (`references/material-ui-migration.md`).
 
 **RTL is a directional-widget discipline, not a translation task.** `EdgeInsets.only(left:)` does
 not mirror; `EdgeInsetsDirectional.only(start:)` does. Use the directional variant systematically
@@ -251,6 +282,12 @@ plain `Draggable` competes with the scroll gesture in the arena and the scrollab
 so the drag never starts — but that default is a touch idiom: a mouse user expects to drag
 directly, with no handle and no long press `[OFFICIAL]`.
 
+## Previewing a widget
+
+**Widget previews** (`@Preview`, stable since 3.47) render a widget in isolation on Flutter web —
+no plugins, no `dart:io`; previews must live under `lib/`, and `.widget_preview/` is a build cache
+to ignore: `references/widget-previews.md`.
+
 ## Seams
 
 When a question sits near a seam, decide which side it falls on before answering.
@@ -259,7 +296,7 @@ When a question sits near a seam, decide which side it falls on before answering
 |---|---|---|
 | The *cost* of what is animated: rebuild granularity, `AnimatedBuilder`'s `child`, `const`, `RepaintBoundary`, `Opacity`/`saveLayer`, image decode sizing | `flutter-runtime` | The cost of rendering is one subject and lives once |
 | `Key` and `Element` reconciliation | `flutter-runtime` | Three intersections surface here — `AnimatedSwitcher` needing a distinct `Key` to transition between two widgets of the same type, `GlobalKey<FormState>`, state preservation across a locale or theme change — and each is a **cross-reference**, never a second treatment of the mechanism |
-| *Running* the accessibility checks: `ensureSemantics`, `handle.dispose`, `meetsGuideline` and the four guideline values; golden tests | `flutter-testing` | An agent writing a test reaches for the test skill, and splitting the numeric guideline values across two skills would guarantee they diverge. **What** to annotate stays here |
+| *Running* the accessibility checks: `ensureSemantics`, `handle.dispose`, `meetsGuideline` and the four guideline values; golden tests; the finders that still target SDK Material types | `flutter-testing` | An agent writing a test reaches for the test skill, and splitting the numeric guideline values across two skills would guarantee they diverge. **What** to annotate stays here |
 | *Simulating* an interaction in a test: `tester.drag` / `fling` / `dragUntilVisible`, `startGesture`, `sendKeyEvent`, driving a hover, a wheel or a right-click with `createGesture(kind: PointerDeviceKind.mouse)` and `TestPointer.scroll`, and stepping an animation with `pump(Duration)` | `flutter-testing` | **The behaviour is here; the instrument that exercises it is there.** The arena's arbitration rules, hover and cursor semantics, focus traversal and the animation families are this skill's subject; reproducing them under `WidgetTester` is test authoring |
 | The state mechanism, `go_router` itself, the adapt-vs-duplicate decision, `.adaptive` constructors, responsive vs adaptive | `flutter-architecture` | Branching on the platform is a targeting decision, and that skill already owns capability-not-platform doctrine. Only the `Hero` × route-transition articulation is here |
 | *Whether* to honour a pointer at all, and how far to adapt before duplicating a screen | `flutter-architecture` | **Deciding that desktop and web deserve a different interaction is a targeting decision; how a pointer is then detected, cursored, hovered, wheeled and right-clicked is this skill's API surface.** That skill names the omission — a touch-first UI forgets hover and right-click — and this one closes it |
@@ -295,6 +332,15 @@ as a `Listenable` with `AnimatedBuilder`, or `Flow`. Turnkey widgets are third-p
 - [`references/focus-and-shortcuts.md`](references/focus-and-shortcuts.md) — the focus tree and
   `FocusNode` lifetime, the three participation flags (`canRequestFocus`, `skipTraversal`,
   `descendantsAreFocusable`) and what each one actually removes, the four traversal policies and
-  how groups nest, a worked `Shortcuts`/`Actions`/`Intent` wiring with the three consequences of
-  focus-chain lookup, `ShortcutActivator` variants, and `LogicalKeyboardKey` vs
-  `PhysicalKeyboardKey`.
+  how groups nest, a worked `Shortcuts`/`Actions`/`Intent` wiring with the four consequences of
+  focus-chain lookup (a disabled `Action` stops it), `ShortcutActivator` variants, and
+  `LogicalKeyboardKey` vs `PhysicalKeyboardKey`.
+- [`references/material-ui-migration.md`](references/material-ui-migration.md) — which
+  `material_ui`/`cupertino_ui` version a project resolves, `dart fix --code=migrate_design_widgets`
+  and what it leaves undone, localizations and `gen-l10n`, the three classes of breakage, the
+  compatibility bridge and what it drops, minor-version behaviour changes, what 2.0 will remove.
+  Load when migrating an app, a package or a design system from `material.dart`/`cupertino.dart`,
+  or when a theme or localization breaks after the migration.
+- [`references/widget-previews.md`](references/widget-previews.md) — `@Preview` targets and
+  parameters, where a preview must live, the web-based limits, theming with `PreviewThemeData`, and
+  `.widget_preview/`. Load when writing, theming or placing a widget preview.

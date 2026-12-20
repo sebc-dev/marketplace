@@ -12,6 +12,12 @@ says it *"is a legacy API that will be deprecated in the future"* and *"highly e
 users… to use the newer SharedPreferencesAsync or SharedPreferencesWithCache APIs instead"*
 `[MAINTAINER, High]`.
 
+**Two official texts disagree:** the `shared_preferences` README calls `SharedPreferences` *"a
+legacy API that will be deprecated in the future"*, while the official recipe `key-value.md` and
+the architecture pattern `key-value-data.md` still use `SharedPreferences.getInstance()`
+(2026-12-19). New code follows the README; existing code that follows the recipe is not wrong
+today.
+
 | API | Behaviour |
 |---|---|
 | `SharedPreferencesAsync` | No local cache — every read hits the platform store, so it is always current |

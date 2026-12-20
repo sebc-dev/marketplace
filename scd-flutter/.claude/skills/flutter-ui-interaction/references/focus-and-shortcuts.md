@@ -4,7 +4,13 @@ The focus tree, who gets to be in it, in what order, and how key combinations re
 
 Sources reflect **Flutter 3.44**: docs.flutter.dev/ui/interactivity/focus and
 /actions-and-shortcuts, plus the `Focus`, `FocusNode`, `FocusTraversalGroup`, `Shortcuts` and
-`Actions` dartdocs `[OFFICIAL]`.
+`Actions` dartdocs `[OFFICIAL]`; `actions-and-shortcuts` re-diffed 2026-12-18.
+
+- [The focus tree](#the-focus-tree)
+- [Controlling participation](#controlling-participation)
+- [Traversal order](#traversal-order)
+- [Shortcuts, Intents and Actions](#shortcuts-intents-and-actions)
+- [Platform reach](#platform-reach)
 
 ## The focus tree
 
@@ -70,7 +76,7 @@ Shortcuts(
 )
 ```
 
-Three things this arrangement implies:
+Four things this arrangement implies:
 
 1. **The `Actions` lookup runs up the focus chain**, not the widget tree from the key press. A
    shortcut that "does nothing" is very often a focus problem, not a mapping problem — check
@@ -81,6 +87,10 @@ Three things this arrangement implies:
 3. **`ShortcutActivator` is the abstraction over key combinations** — `SingleActivator` for one
    key plus modifiers, `LogicalKeySet` for arbitrary sets, `CharacterActivator` for a character
    regardless of layout.
+4. **A disabled `Action` stops the lookup.** An `Action` whose `isEnabled` returns false ends the
+   search — it does not fall through to the same `Intent`'s action in an ancestor `Actions` (the
+   official page was corrected on this point). A shortcut that "does nothing" may be a disabled
+   action, not a missing one.
 
 `CallbackShortcuts` collapses the two layers into one map from activator to callback. It is the
 right tool for a local binding nothing else will ever fulfil, and the wrong one for anything a
@@ -98,4 +108,4 @@ focus highlight and keyboard activation together — the three that a bare `Gest
 silently omits on desktop and web.
 
 Keyboard reachability is also an accessibility requirement, not only a desktop nicety; the
-guideline values and the test harness that checks them live in `flutter-runtime`.
+guideline values and the test harness that checks them live in `flutter-testing`.

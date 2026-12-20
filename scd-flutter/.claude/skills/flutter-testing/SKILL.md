@@ -11,7 +11,11 @@ description: |
 
 # Flutter testing
 
-Reference: **Flutter 3.44.0** · Dart SDK **3.12.x**.
+Reference: **Flutter 3.50.3** · Dart **3.14.x**.
+Read the project's own versions before applying a version-bound rule: the `environment:` block
+of `pubspec.yaml` (`sdk:` lower bound = the package's language version; `flutter:` when
+present), and `flutter --version` for the installed SDK (it prints Flutter, Dart and DevTools).
+Canonical sources: `https://docs.flutter.dev/cookbook/testing/widget/introduction`.
 
 ## Test layers
 
@@ -26,7 +30,9 @@ integration tests to cover all the important use cases."* `[OFFICIAL]`
 
 Testability is an architecture signal, not just a test concern: *"view and view model tests
 only require mocking repositories if your architecture is sound."* `[OFFICIAL]` Test a ViewModel
-with **fakes of its repositories** and no Flutter dependency; test a Repository by mocking the
+with **fakes of its repositories** and no Flutter dependency (a `ChangeNotifier` ViewModel can
+stay free of Flutter imports only through `package:listen`, which no official source tells apps
+to import — `flutter-architecture`); test a Repository by mocking the
 services it depends on. `test/` mirrors `lib/`; fakes live in a `testing/` folder — *"a version
 of your app you do not ship."*
 
@@ -149,6 +155,7 @@ sending it is a test that passes without asserting anything.
 | Network call returns 400 | The binding's `HttpClient` override |
 | Passes locally, fails in CI | Real time, execution order, or a font-dependent golden |
 | Golden differs by a few pixels | Fonts — goldens need the test font loaded, and differ across platforms |
+| `find.byTooltip` or `isInCard` finds nothing on a screen migrated to `material_ui` | Both target the SDK's Material types — see test-strategy.md |
 
 ## The accessibility harness
 
@@ -173,6 +180,9 @@ handle.dispose();
 `ensureSemantics()` is required — the semantics tree is not built during a widget test
 otherwise — and `handle.dispose()` is mandatory, so it belongs in `addTearDown` for anything
 beyond a one-line test.
+
+On web, `debugShowSemanticsNodes: true` in the `config` of a custom `flutter_bootstrap.js`
+(`_flutter.loader.load`) shows the semantics nodes over the widgets while testing `[OFFICIAL]`.
 
 **What to annotate** — `Semantics`, `MergeSemantics`, `ExcludeSemantics`, `TextScaler`, target
 sizes — is `flutter-ui-interaction`'s. This skill runs the check; that one decides what the
@@ -203,8 +213,8 @@ invented.
 
 - [`references/test-strategy.md`](references/test-strategy.md) — what each layer covers, testing
   by architecture layer, `blocTest`, golden tests and Alchemist, fakes and mocks, async, stream
-  and time testing, plugin-dependent code, file organisation, coverage and its limits, and the
-  six documented test anti-patterns.
+  and time testing, plugin-dependent code, finders after the Material decoupling, file
+  organisation, coverage and its CI tooling, and the six documented test anti-patterns.
 - [`references/pointer-under-test.md`](references/pointer-under-test.md) — `TestPointer` builds
   events and `TestGesture` dispatches them, the five-line hover and why each line is load-bearing,
   `moveTo`'s branch on `isDown` and the test that greens without asserting, the two routes by

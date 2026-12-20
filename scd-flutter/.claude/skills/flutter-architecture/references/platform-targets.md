@@ -4,8 +4,23 @@ Flutter unifies UI **rendering**, not platform **access**. The moment code touch
 file system, low-level networking, the app lifecycle, FFI, an OS API, or packaging, the
 decision is platform-dependent and must be treated as such.
 
-Sources reflect Flutter 3.44 (docs updated 2026-05-05); pub.dev package data verified
-2026-08-03. Third-party package status moves fast — re-check before adopting.
+Sources reflect Flutter 3.44 (docs 2026-05-05). This page does not carry shipping `--wasm`,
+desktop windowing/packaging, or the choice of a native-interop mechanism: those facts (dated
+2026-12-19, Flutter 3.50.3) have their own references, loaded from the skill.
+Third-party package status moves fast — re-check before adopting.
+
+- [Matrix](#matrix)
+- [Branch on capability, not on platform](#branch-on-capability-not-on-platform)
+- [Conditional imports](#conditional-imports)
+- [Responsive versus adaptive](#responsive-versus-adaptive)
+- [Adapt or duplicate](#adapt-or-duplicate)
+- [Native integration](#native-integration)
+- [Web](#web)
+- [Desktop](#desktop)
+- [Mobile](#mobile)
+- [The costliest implicit assumptions](#the-costliest-implicit-assumptions)
+- [Undocumented areas — do not fill these by inference](#undocumented-areas--do-not-fill-these-by-inference)
+- [What would change these recommendations](#what-would-change-these-recommendations)
 
 ## Matrix
 
@@ -14,7 +29,7 @@ H=High, M=Medium
 
 | Concern | Desktop (Win/macOS/Linux) | Web | Mobile (iOS/Android) | Conf. |
 |---|---|---|---|---|
-| Rendering | Impeller/Skia native | CanvasKit (default) or skwasm (Wasm) | Impeller native | H |
+| Rendering | Impeller (default since 3.47) | CanvasKit (default) or skwasm (Wasm) | Impeller | H |
 | `dart:io` (files, `Platform`) | ✅ | ❌ throws `UnsupportedError` | ✅ | H |
 | `dart:ffi` | ✅ | ❌ forbidden, including under Wasm | ✅ | H |
 | Platform channels | ✅ | ⚠️ via JS interop / web plugin | ✅ | H |
@@ -22,7 +37,7 @@ H=High, M=Medium
 | `shared_preferences` | ✅ | ✅ localStorage/IndexedDB | ✅ | H |
 | Lifecycle (`AppLifecycleState`) | ⚠️ partial | ⚠️ incomplete mapping | ✅ complete | M |
 | Background execution | ⚠️ ordinary process | ❌ no isolates; web workers | ⚠️ WorkManager/BGTaskScheduler, OS-constrained | M |
-| Multi-window | ⚠️ experimental + third-party | ❌ one view | ❌ one activity/view | M |
+| Multi-window | ⚠️ internal API, `master` only; third-party packages | ❌ one view | ❌ one activity/view | M |
 | Native menus | ⚠️ macOS via `PlatformMenuBar`; others third-party | ❌ | ⚠️ contextual | M |
 | Isolates / concurrency | ✅ | ❌ not supported | ✅ | H |
 | Deep linking / routing | ⚠️ custom schemes, third-party | ✅ hash URL by default, or path | ✅ App Links / Universal Links | H |
@@ -125,7 +140,9 @@ each platform should feel — capability and policy classes, not a widget choice
 ## Native integration
 
 **Platform channels** **[OFFICIAL, High]** — `MethodChannel`, `EventChannel`,
-`BasicMessageChannel`. An asynchronous Dart↔native bridge: Dart calls `invokeMethod`, the
+`BasicMessageChannel`. They *"remain available for low-level message passing and maintaining
+existing codebases"*, while Pigeon, FFIgen and JNIgen are *"recommended for new projects"*
+`[OFFICIAL]` (choosing between them is the skill's native-interop reference). An asynchronous Dart↔native bridge: Dart calls `invokeMethod`, the
 native side answers through a handler. **Consequence:** every target platform that must
 answer a channel needs its own native implementation (Kotlin/Java Android, Swift/Obj-C iOS,
 C++ Windows, Obj-C/Swift macOS, C++/GTK Linux). Channel name and type must match on both
@@ -165,8 +182,11 @@ such as `drift`/`moor_ffi`) breaks the web build (drift #658: *"Error: Not found
   adds about 1.5MB in download size."*
 - **Wasm** (`flutter build web --wasm`): **skwasm**, a more compact Skia *"adding about
   1.1MB in download size"*, which also compiles Dart to WebAssembly. skwasm requires
-  **WasmGC**, *"which is not yet supported by all modern browsers"*; at runtime Flutter
-  picks skwasm when GC is available and falls back to canvaskit otherwise. Multithreaded
+  **WasmGC**, *"which is not yet supported by all modern browsers"*; a `--wasm` build also
+  emits the dart2js + CanvasKit bundle, and at runtime the loader serves the Wasm build only
+  to browsers in `wasmAllowList` — by default in 3.50.x `{blink: true, gecko: false, webkit:
+  false}`, so every iOS browser, Safari and Firefox get CanvasKit — that also pass the
+  capability checks. Multithreaded
   skwasm rendering needs the server to honour **SharedArrayBuffer** security requirements
   (COOP/COEP headers); without them skwasm runs single-threaded.
 
@@ -237,51 +257,8 @@ for Flutter Desktop… Canonical will lead the Flutter Desktop roadmap and overs
 maintenance of our Linux, Windows, and macOS embedders."* — a governance signal, **not** a
 guarantee of current documentation coverage.
 
-**Multi-window** is **experimental**: the 3.44 blog mentions a `multiple_windows` example,
-multi-window support arriving on Windows, and "content-sized views" on Linux (#182924).
-Third-party packages, status verified 2026-08-03:
-
-| Package | Status |
-|---|---|
-| **`window_manager`** (verified publisher leanflutter.dev) | v0.5.2 (2026-07-04), 160 pub points, ~1,120 likes, Linux/macOS/Windows, **not** a Flutter Favorite. ⚠️ Shows a **migration notice** toward `libnativeapi/nativeapi-flutter` — watch this. |
-| **`desktop_multi_window`** (mixin.dev) | v0.3.0 (2025-10-28), 150 points, 281 likes, Linux/macOS/Windows |
-| **`window_manager_plus`** | v1.0.5 (2024-10-08, ~19 months without a release), 140 points, 48 likes, **unverified uploader**, **does not support Linux**. Treat as weakly maintained. |
-
-**Native menus**: `PlatformMenuBar` renders through native APIs, but *"Flutter only includes
-support for macOS out of the box, but support for other platforms may be provided via
-plugins that set `WidgetsBinding.platformMenuDelegate`"*. It is *"especially useful on
-macOS, where a system menu is a required part of every application"*. Confirmed limitation
-(#162566): `PlatformMenuBar` **wipes the default macOS menus** and does not expose every
-system menu. Conversely `MenuBar`/`MenuAnchor` (Material) render a **Flutter-drawn** menu,
-available on every platform. Confidence: High (macOS), Low (native Windows/Linux).
-
-**File system**: `path_provider` (flutter.dev, **Flutter Favorite**, v2.1.6 of 2026-06-15)
-supports Android/iOS/Linux/macOS/Windows — **no Web declared**. Its README warns *"Not all
-methods are supported on all platforms"* (e.g. `getDownloadsDirectory()`).
-`file_selector` (flutter.dev, v1.1.0 of 2025-11-21) covers all six platforms.
-
-**Packaging**:
-
-- **Windows / MSIX**: the docs recommend the `msix` package — *"The easiest way to create an
-  MSIX distribution for a Flutter project is to use the msix pub package."* v3.18.0
-  (2026-06-27), verified publisher kremer.software, **Flutter Favorite**, Windows only. A
-  `.pfx` signature is required for private deployment/testing; the Microsoft Store signs
-  automatically. Win32/COM/WinRT is reachable through `dart:ffi` (C ABI).
-- **macOS / notarisation**: builds are signed and **App Sandbox**-sandboxed by default.
-  Configure **entitlements** in `macos/Runner/*.entitlements` — e.g.
-  `com.apple.security.network.client` for network access, without which every network call
-  fails (`SocketException: Operation not permitted`, #63716). **Hardened Runtime** is
-  required for notarisation. Confirmed trap (`flutter_secure_storage` #686): a
-  signed+notarised app can lose keychain access without the right entitlements.
-- **Linux**: the official docs detail **Snap/snapcraft only** (`snapcraft.yaml`, `gnome`
-  extension, confinement, Snap Store channels). Other formats are delegated to third-party
-  tools under "Additional deployment resources": **fastforge** (*"Supports popular packaging
-  formats like appimage, deb, pacman, rpm, and more"*) and **flatpak-flutter**. There is
-  **no official guide** for AppImage/.deb/.rpm/Flatpak.
-- Complementary third-party: `tray_manager` (leanflutter.dev, v0.5.3 of 2026-06-09; same
-  migration notice; needs `ayatana-appindicator3-0.1` on Linux); `flutter_acrylic` (v1.1.4
-  of 2024-06-11 — ~2 years without a release, unverified uploader, treat as poorly
-  maintained).
+Engine, windowing and multi-window, menus, files, packaging, signing and updates are in the
+skill's desktop reference.
 
 ## Mobile
 
@@ -307,7 +284,10 @@ guarantee execution, iOS remains at the OS's discretion. Callbacks must be top-l
 functions annotated `@pragma('vm:entry-point')`. Android 14+ hardened background services
 (notification required, `SCHEDULE_EXACT_ALARM` permission). Practitioner principle: treat
 the platform as the source of truth, keep tasks small and idempotent, plan a server-side
-fallback.
+fallback. On iOS under the UIScene lifecycle, `BGTaskScheduler` launch handlers must be
+registered from the AppDelegate (`WorkmanagerPlugin.registerLaunchHandlers()`,
+`workmanager_apple` ≥ 0.9.5) — the migration itself belongs to the `flutter-build-release`
+skill.
 
 **Stores**: iOS App Store review is strict (background location permissions are scrutinised;
 Bitcode deprecated since Xcode 14, `ENABLE_BITCODE=NO`). In-app purchase and update flows go
@@ -334,12 +314,16 @@ via `debugDefaultTargetPlatformOverride` or `TargetPlatformVariant` to test iOS.
 
 ## Undocumented areas — do not fill these by inference
 
-No sufficient authoritative source was found (as of 2026-08-03). Do not close these gaps by
-symmetry with another platform.
+No sufficient authoritative source was found (as of 2026-08-03; the multi-window entry
+re-verified as of 2026-12-19, Flutter 3.50.3). Do not close these gaps by symmetry with
+another platform.
 
-- **A stable public multi-window desktop API** — "experimental" only; no stabilised official
-  API documentation. Third-party packages fill the void without a durability guarantee (a
-  migration notice is displayed on `window_manager`). *[RE-CHECK each release.]*
+- **A stable public multi-window desktop API** — at 3.50.3 (verified up to beta
+  3.52.0-0.2.pre on 2026-12-19) the windowing API lives in
+  `packages/flutter/lib/src/widgets/_window*.dart`, is exported by **no** public library, has
+  no api.flutter.dev page, and the tool flag `enable-windowing` is available on `master` only
+  (`(Unavailable)` on beta and stable). Third-party packages fill the void without a durability guarantee
+  (`window_manager` 0.7 rebuilt its API and deprecated the 0.5.x one). *[RE-CHECK each release.]*
 - **Native menus outside macOS** — no official documentation for a native Windows/Linux menu
   bar; the third-party packages are not qualified as canonical by Flutter.
 - **Current exact behaviour of icon tree-shaking on web** — contradictory issue history;
@@ -359,6 +343,9 @@ symmetry with another platform.
   `window_manager`/`desktop_multi_window`.
 - `--tree-shake-icons` **confirmed stable on web** by official docs → enable it.
 - A critical desktop package going **beyond ~12 months without a release**, or displaying a
-  **migration notice** (the current case for `window_manager`/`tray_manager`) → plan an
+  **migration notice** (what `window_manager`/`tray_manager` went through before 0.7/0.9) → plan an
   alternative or wrap it behind an abstraction.
-- **WasmGC support becoming universal** across target browsers → make `--wasm` the default.
+- **The Flutter team enabling Safari and Firefox in `wasmAllowList` in a stable release** (on
+  `master` since 2026-12-04, PR 197741, no cherry-pick at 3.50.3) — its own stated condition:
+  *"We would NOT recommend using this in product until we turn it on by default"* (kevmoo) →
+  reconsider `--wasm`.

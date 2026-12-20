@@ -3,19 +3,25 @@ name: flutter-runtime
 description: |
   Flutter runtime behaviour, widget lifecycle and cost — what the framework rebuilds,
   reconciles, lays out and replays, and what that costs.
-  Use when an app janks, drops frames or leaks memory; when an animation rebuilds more than it
-  repaints; when widget state sticks to the wrong row after a reorder; when a layout throws on
-  intrinsics; when asking what hot reload replays; when reading a figure a tool produced — a
+  Use when an app janks, drops frames, leaks memory or starts slowly; when an animation
+  rebuilds more than it repaints; when widget state sticks to the wrong row after a reorder;
+  when a layout throws on intrinsics; when asking what hot reload replays; when reading a figure a tool produced — a
   DevTools trace, an app-size view, a timing; when wiring a global error handler or keeping PII
   out of a crash report; or when moving work off the UI thread with an isolate.
 ---
 
 # Flutter runtime, lifecycle and diagnosis
 
-Calibrated on **Impeller** (default engine since Flutter 3.27, released 2024-12-11) and
-Flutter 3.44.0 documentation (pages updated 2026-05-05). Anti-jank advice written around
-Skia's runtime shader compilation is **historical** — it no longer describes the default
-engine.
+Calibrated on **Impeller** (default engine on iOS and Android API 29+ since Flutter 3.27, on
+macOS, Linux and Windows since 3.47) and Flutter **3.50.3** (stable 2026-12-10); documentation
+re-diffed 2026-12-18. Anti-jank advice written around Skia's runtime shader compilation is
+**historical** — it no longer describes the default engine.
+
+Read the project's own versions before applying a version-bound rule: the `environment:` block
+of `pubspec.yaml` (`sdk:` lower bound = the package's language version; `flutter:` when
+present), and `flutter --version` for the installed SDK (it prints Flutter, Dart and DevTools).
+
+Canonical sources: `https://docs.flutter.dev/release/whats-new`.
 
 ## The measurement gate
 
@@ -55,7 +61,7 @@ A frame over budget paints a **vertical red bar**. Which graph is red decides wh
 
 | Red graph | Meaning | Go to |
 |---|---|---|
-| **UI red** (even if raster is also red) | Dart code too expensive, excessive rebuilds | Profile the Dart VM **first**: CPU profiler, rebuild granularity, `const`, `AnimatedBuilder` `child` |
+| **UI red** (even if raster is also red) | Dart code too expensive, excessive rebuilds | Profile the Dart VM **first**: CPU profiler, rebuild granularity, `AnimatedBuilder` `child` |
 | **Raster red**, UI green | Scene too complex | `saveLayer`, opacity, clips, shadows |
 
 Enable the overlay from the Inspector's *Performance Overlay* button, press **P** on the
@@ -77,14 +83,20 @@ command line, or set `MaterialApp.showPerformanceOverlay = true`. Always read it
 | "LayoutBuilder does not support returning intrinsic dimensions" | — | A `LayoutBuilder` (or `Ink`, `AutoSizeText`) under a `Table` or `IntrinsicHeight` |
 | A change does not appear after hot reload | [diagnostics.md](references/diagnostics.md) | `main()`, `initState`, a static initialiser or `pubspec.yaml` — needs a restart |
 | `NestedScrollView` header and body stop coordinating | [layout-and-painting.md](references/layout-and-painting.md) | A `ScrollController` passed to the inner scrollable — it supplies its own |
+| Cold start slow, or first frame late | [startup.md](references/startup.md) | Backend initialisation on entry-level Android; measure first |
 
 ## First levers on the UI thread
 
 1. **Rebuild granularity.** Call `setState()` as low in the subtree as possible — every
    descendant of that `State` rebuilds. Traversal stops when the same child widget instance
    as the previous frame is re-encountered.
-2. **`const` everywhere it is possible.** It lets Flutter short-circuit most of a rebuild.
-   `prefer_const_constructors` is in `flutter_lints`.
+2. **`const` is not a lever to chase.** The official performance page dropped its *"const
+   constructors on widgets as much as possible"* advice (2026-10-14, flutter/website#13979, no
+   motive given), and `prefer_const_constructors` left `flutter_lints` in 5.0.0 after
+   Dart-team benchmarks found *"no statistically significant difference in performance between
+   const and nonconst for real world apps"* (dart-lang/core#833) — the link between the two is
+   inferred. An identical instance still short-circuits its subtree (lever 1); do not spend a
+   review on `const`.
 3. **A `StatelessWidget`, not a helper function**, for reusable UI — a widget gets rebuild
    boundaries and instance caching that a function does not.
 4. **Pass the animation-independent subtree as `AnimatedBuilder`'s `child`**, never build it
@@ -191,28 +203,50 @@ the leak is the more dangerous.
 
 ## Uncaught errors
 
-An app with no error handlers loses every production failure. Three hooks, and they cover
+An app with no error handlers loses every production failure. Four hooks, and they cover
 different origins — installing one is not installing the others `[OFFICIAL, High]`:
 
 | Hook | Catches |
 |---|---|
 | `FlutterError.onError` | Errors thrown inside the framework — build, layout, paint |
 | `PlatformDispatcher.instance.onError` | Uncaught asynchronous errors outside the framework |
-| `runZonedGuarded` | Errors in a zone you establish yourself |
+| `runZonedGuarded` | Errors in a zone you establish yourself — no longer named by the official testing/errors page |
+| `Isolate.current.addErrorListener(RawReceivePort(...))` | Errors outside the Flutter context (Crashlytics' documented fourth hook) |
 
 `FlutterError.onError` plus `PlatformDispatcher.onError` covers the ground for most apps and is
-the simpler arrangement; `runZonedGuarded` is the older path and is only needed when zone-local
-state is in play. Installing all three without understanding which fires produces duplicate
-reports far more often than extra coverage.
+the simpler arrangement — the official pattern is `FlutterError.onError` (forwarding to
+`FlutterError.presentError`) plus `PlatformDispatcher.instance.onError` returning `true`;
+`runZonedGuarded` is the older path and is only needed when zone-local state is in play.
+Installing every hook without understanding which fires produces duplicate reports far more
+often than extra coverage. Sentry installs `PlatformDispatcher.onError` itself (Flutter ≥ 3.3)
+and captures `FlutterError.onError` — with Sentry initialised, do not add your own duplicate
+(doc dated 2026-03-05, before v10 — `[VERIFY per version]`).
 
 In debug, `FlutterError.onError` also drives the red error screen — replacing it silently
 without forwarding to `FlutterError.presentError` removes the feedback you develop against.
 
-**Crash reporting is where PII leaks.** Both Crashlytics and Sentry document
-redaction/scrubbing hooks `[MAINTAINER]`, and the rule that matters is upstream of the tool: an
-exception message built by interpolating user data carries that data into the report. Redact at
-the point the error is constructed, not only at the point it is sent — a scrubber only removes
-what it was told to look for.
+**Crash reporting is where PII leaks.** Sentry documents redaction hooks (`beforeSend`,
+`beforeSendTransaction`, `beforeSendSpan`, `beforeBreadcrumb`); **Crashlytics documents none on
+the device** (a negative finding on its customisation page) and sends *"the plain-text class name
+and message value of the exception"* `[MAINTAINER]`. The rule that matters is upstream of the
+tool: an exception message built by interpolating user data carries that data into the report.
+Redact at the point the error is constructed, not only at the point it is sent — a scrubber only
+removes what it was told to look for.
+
+Never put PII in the Sentry scope or in Crashlytics' `setUserIdentifier`: a user set by hand on
+the scope leaves with logs and metrics whatever `sendDefaultPii` says (sentry-dart #3504), and a
+hashed identifier is still personal data (GDPR recital 26; CNIL) — do not repeat the vendor's
+word *anonymous*. SDK defaults, consent and store declarations:
+[`references/crash-reporting.md`](references/crash-reporting.md).
+
+> **[NOT ESTABLISHED] — do not assert either way.** As of 2026-12-20, no EU data-protection
+> authority (CNIL, EDPB) says whether a crash report sent to a third party is exempt from consent;
+> do not present crash reporting as consent-exempt, nor as consent-required, as settled law.
+
+> **[NOT DOCUMENTED] — do not assert either way.** As of 2026-12-20, neither Apple nor Sentry says
+> whether Xcode aggregates the privacy manifest of an SDK linked statically through SwiftPM (the
+> `Sentry-Static` case of `sentry_flutter`) into the app's privacy report. Verify by archiving the
+> app in Xcode and running Generate Privacy Report on the archive.
 
 ## Hot reload: what is not replayed
 
@@ -256,7 +290,7 @@ between them. When a question sits near a seam, decide which side it falls on be
 | Layers, file placement, the state mechanism, DI, routing, platform targeting, desktop packaging | `flutter-architecture` | — |
 | Animations, gestures, focus and shortcuts, text input and forms, theming, `Semantics` annotations, i18n | `flutter-ui-interaction` | The *cost* of animating is here; the animation API is there |
 | HTTP clients, serialisation, local databases, tokens and sessions | `flutter-data` | The isolate *mechanism* is here; the `DriftIsolate.spawn` recipe is there |
-| Flavors, signing, versioning, `pubspec` constraints, CI/CD, `--analyze-size` and the size flags | `flutter-build-release` | **This skill diagnoses, that one produces the artefact.** The DevTools App size view is here |
+| Flavors, signing, versioning, `pubspec` constraints, CI/CD, `--analyze-size` and the size flags | `flutter-build-release` | **This skill diagnoses, that one produces the artefact.** The DevTools App size view is here; symbol upload for crash reporters is there |
 | The Dart language, null safety, patterns, lint rulesets | `dart-idioms` | — |
 
 Accessibility is cut by activity, not by subject: the **harness and the guideline values** live
@@ -266,17 +300,20 @@ in `flutter-testing`, **what to annotate** in `flutter-ui-interaction`.
 
 Say what has no prescription, and what would lift it — an unlabelled claim gets obeyed as one.
 
-Standing silences here: **no published methodology for app start-up cost or first-frame cost**,
-so circulating blog figures must not drive a decision; **no official numeric threshold for
-writing a custom `RenderObject`** — the citable material is the composition-first ladder above,
+Standing silences here: **Flutter no longer documents a start-up methodology** — the tools
+exist (Android Macrobenchmark, `am start -W`, Perfetto, vitals; Apple XCTest launch metrics and
+MetricKit; Flutter's own `--trace-startup` and `firstFrameRasterized`), but the official page
+that gave phase figures now gives none, so circulating blog figures must not drive a decision —
+recipe and limits in [`references/startup.md`](references/startup.md); **no official numeric
+threshold for writing a custom `RenderObject`** — the citable material is the composition-first ladder above,
 not a number; and **no prescribed interaction between `reassemble` and application state**, the
 dartdoc warning against relying on ordering being a warning, not a procedure.
 
 ## References
 
 - [`references/perf-patterns.md`](references/perf-patterns.md) — every rendering pattern and
-  its cost: build granularity, `const`, `AnimatedBuilder`, opacity, `saveLayer`, clipping,
-  lazy builders, intrinsic passes, `RepaintBoundary`, image cache sizing, `operator ==` on
+  its cost: build granularity, widgets over functions, `AnimatedBuilder`, opacity, `saveLayer`,
+  clipping, lazy builders, intrinsic passes, `RepaintBoundary`, image cache sizing, `operator ==` on
   widgets, `StringBuffer`, allocation pressure in `build()`.
 - [`references/layout-and-painting.md`](references/layout-and-painting.md) — the two documented
   `NestedScrollView` constraints and the open issues around it, why to override
@@ -297,3 +334,12 @@ dartdoc warning against relying on ordering being a warning, not a procedure.
   flag list with the official warning about `debugProfileBuildsEnabled`, the leak-diagnosis
   procedure, `leak_tracker`, and automated performance tests in CI (`watchPerformance`,
   `traceAction`, JSON output).
+- [`references/startup.md`](references/startup.md) — measuring cold start and the first frame:
+  the engine loading sequence, `--trace-startup` keys, what Android `Displayed` and Apple launch
+  metrics include, reading the active backend in Logcat, what the issues establish (and do not),
+  the measurement recipe, levers and non-levers. Load when cold start or time to first frame is
+  the complaint, or before quoting a start-up figure.
+- [`references/crash-reporting.md`](references/crash-reporting.md) — what Sentry and Crashlytics
+  send by default and how to restrain it, Session Replay masking, consent and withdrawal per SDK,
+  Apple and Play declarations, data residency. Load when wiring Sentry or Crashlytics, asking for
+  crash-report consent, or filling a store privacy form.

@@ -1,7 +1,16 @@
 # Types, inference and sound null safety
 
 Source levels: **[OFFICIAL]** dart.dev / Effective Dart · **[TOOLED]** enforced by a lint
-rule · **[PRACTICE]** widespread but unnormed. Reference SDK Dart 3.12.x.
+rule · **[PRACTICE]** widespread but unnormed. Reference SDK Dart 3.12.x; the promotion
+section is re-sourced against Dart 3.14.0 (2026-12-19).
+
+- [Inference boundaries](#inference-boundaries)
+- [`dynamic` versus `Object?`](#dynamic-versus-object)
+- [Type promotion](#type-promotion)
+- [`late`](#late)
+- [Null assertion `!`](#null-assertion-)
+- [Generics and variance](#generics-and-variance)
+- [Review checklist](#review-checklist)
 
 ## Inference boundaries
 
@@ -62,6 +71,14 @@ int lengthOf(String? text) {
 | Non-final field | No |
 | Getter (any visibility) | No |
 | Any field, in a file whose language version is < 3.2 | No |
+
+**Dart 3.14.0 soundness fix (not language-versioned):** a subpattern in a list, map or record
+pattern no longer promotes the entire matched property. With `_items` a private final
+`Object?` field, `if (c._items case [int item])` still lets you use `item.isEven`, but
+`c._items.isEven` is now rejected inside that `if`. It applies as soon as the SDK is upgraded,
+whatever the language version. Source: dart.dev `language/evolution` and the (deprecated)
+breaking-changes page (SDK #64269) — the SDK CHANGELOG does not list it. Whether it was
+backported to a 3.13.x is not established. **[OFFICIAL]**
 
 Promotion is only sound if the value cannot change between the test and the use. A
 mutable field or a getter could return something else on the second read — which is

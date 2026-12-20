@@ -12,9 +12,11 @@ All three run through `build_runner`; they differ in what they handle without a 
 
 | Generator | Fits |
 |---|---|
-| `json_serializable` | Plain DTOs. The smallest tool, and enough for most payloads |
-| `freezed` + `json_serializable` | Immutable models with unions and `copyWith`. Since **freezed 3.0** the mixed mode requires `sealed class`, which introduced friction with `json_serializable` on **generic** classes (rrousselGit/freezed #1213 — resolution status `[VERIFY per version]`) |
+| `json_serializable` | Plain DTOs. The smallest tool, and enough for most payloads. 6.15.0 keeps declaring-field order in `toJson` (#1599); reading primary-constructor declaring parameters is a third-party observation, no changelog line says so. 7.0.0 is in preparation (not published) |
+| `freezed` + `json_serializable` | Immutable models with unions and `copyWith`. Since **freezed 3.0** the mixed mode requires `sealed class`, which introduced friction with `json_serializable` on **generic** classes (rrousselGit/freezed #1213 — resolution status `[VERIFY per version]`). **freezed 4.x** (4.0.3, 2026-10-17): 4.0.0 is required for a package on language 3.13 (no `final` in constructor parameters — so `@unfreezed` can no longer define immutable fields); 4.0.1 drops the need for `@overrides`. A class written with a Dart **primary constructor** is a *classic class* for Freezed: it generates `copyWith`/`toString`/`==`/`hashCode` but **no JSON** — add `@JsonSerializable()` and write `fromJson`/`toJson` delegating to the generated functions (README; maintainer: *"Getters and Jason should work"* — a declaration, no test read) |
 | `dart_mappable` | Polymorphism, generics and inheritance handled natively, which is where the freezed + json_serializable pairing struggles |
+
+Do not pin `build_runner` 2.17.0 (retracted).
 
 **Polymorphic payloads need a discriminator key** in the JSON itself — a `type` field the
 generator maps to a subtype. Without one, no generator can decide which class to build, and the

@@ -10,6 +10,15 @@ Sources reflect **Flutter 3.44**: `docs.flutter.dev/ui/adaptive-responsive/input
 `ScrollBehavior`, `ContextMenuController`, `BrowserContextMenu` and `FocusManager` dartdocs
 `[OFFICIAL]`.
 
+- [The discriminant: built-in or custom](#the-discriminant-built-in-or-custom)
+- [Hover](#hover)
+- [Cursors](#cursors)
+- [The wheel is a signal, not a gesture](#the-wheel-is-a-signal-not-a-gesture)
+- [The secondary button](#the-secondary-button)
+- [The focus highlight follows the last input device](#the-focus-highlight-follows-the-last-input-device)
+- [Hit areas: `VisualDensity`](#hit-areas-visualdensity)
+- [Name the silence](#name-the-silence)
+
 ## The discriminant: built-in or custom
 
 The official framing is a single sentence, and it decides how much of this page applies

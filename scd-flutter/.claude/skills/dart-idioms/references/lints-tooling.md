@@ -1,10 +1,23 @@
 # Lint rulesets, analyzer configuration and Dart 3 migration hazards
 
-Versions verified summer 2026: SDK Dart **3.12.x**, `lints` **6.1.0** (published
-2026-01-30, min SDK ≥ 3.8), `flutter_lints` **6.0.0** (min Flutter 3.32 / Dart 3.8),
-`very_good_analysis` **10.2.0** (published 2026-02-16, min SDK 3.11; prerelease
-10.3.0-rc.1 on 2026-06-02). **Re-verify on every SDK bump** — rules are added and removed
-between minor versions.
+Versions verified 2026-12-19: SDK Dart **3.14.x**, `lints` **6.1.0** (2026-01-30;
+`7.0.0-wip` on `main` adds none of the 3.13/3.14 lints), `flutter_lints` **6.0.0**
+(2025-05-27), `very_good_analysis` **11.1.0** (2026-12-01 on the registry, Dart
+`^3.14.0`). **Re-verify on every SDK bump** — rules are added and removed between minor
+versions.
+
+- [The three official sets](#the-three-official-sets)
+- [Evolution of `lints`](#evolution-of-lints)
+- [`very_good_analysis` 11.x](#very_good_analysis-11x)
+- [Minimal `analysis_options.yaml`](#minimal-analysis_optionsyaml)
+- [Dart 3.0 language breaking changes](#dart-30-language-breaking-changes)
+- [Dart 3.13 and 3.14 breaking changes](#dart-313-and-314-breaking-changes)
+- [Moving a package to a newer language version — `dart migrate`](#moving-a-package-to-a-newer-language-version--dart-migrate)
+- [`_` is non-binding since Dart 3.7](#_-is-non-binding-since-dart-37)
+- [Lints removed or replaced in Dart 3.x](#lints-removed-or-replaced-in-dart-3x)
+- [Fine-grained deprecation (Dart 3.10)](#fine-grained-deprecation-dart-310)
+- [Features that must not be presented as stable](#features-that-must-not-be-presented-as-stable)
+- [Dated sources to discount](#dated-sources-to-discount)
 
 ## The three official sets
 
@@ -39,14 +52,35 @@ These additions encode Dart 3 practice: `strict_top_level_inference` forces anno
 where top-level inference would silently fail; `unnecessary_underscores` reflects `_`
 becoming non-binding.
 
-## `very_good_analysis` 10.2.0
+## `very_good_analysis` 11.x
 
 Strict third-party set from Very Good Ventures (verified publisher). Combines Effective
 Dart, the pedantic legacy and VGV's internal rules. Notable enablements: strict typing
 blocking implicit `dynamic` casts, `prefer_const_constructors`, `prefer_final_fields`,
 `sort_constructors_first`, `public_member_api_docs`, `always_use_package_imports`.
 
+### Delta 10.x → 11.1.0 `[MAINTAINER]`
+
+- **11.0.0-rc.1** (2026-08-17) adds `use_declaring_parameters`,
+  `unnecessary_primary_constructor_body`, `initialize_in_field_declaration`,
+  `unnecessary_const_in_enum_constructor`, `unnecessary_type_name_in_constructor`,
+  `empty_container_bodies`, `async_return_with_no_await`, and configures automatic
+  trailing commas.
+- **11.1.0** (2026-12-01 on the registry; the changelog says 2026-11-27 — the registry date
+  is when it became available) requires Dart **`^3.14.0`**; adds `future_sync_value`,
+  `unnecessary_this_alias` and `migrate_design_widgets` — the latter flags every import of
+  `package:flutter/material.dart` / `cupertino.dart`; fix with
+  `dart fix --apply --code=migrate_design_widgets` or opt out with
+  `migrate_design_widgets: false` (the migration itself: `flutter-ui-interaction`);
+  removes `use_late_for_private_fields_and_variables` and `use_primary_constructors`;
+  renames `no_runtimeType_toString` to `no_runtimetype_tostring` (casing only — existing
+  `// ignore:` comments keep working).
+- 11.1.0 enables `prefer_generic_function_type_aliases` and
+  `use_function_type_syntax_for_parameters` (read in `analysis_options.11.1.0.yaml`).
+
 ### Rules deliberately excluded, with the stated reason
+
+Exclusions as stated for 10.2.0 — not re-verified for 11.x.
 
 | Excluded rule | Reason given |
 |---|---|
@@ -102,6 +136,62 @@ the principal lever for eliminating implicit `dynamic`, and lints alone will not
 
 **[OFFICIAL]** (dart.dev/changelog, dart-3-migration)
 
+## Dart 3.13 and 3.14 breaking changes
+
+**3.13** (2026-08-12):
+
+- `final`/`var` on a non-declaring parameter is a compile error (`extraneous_modifier`) —
+  both are reserved for primary-constructor declaring parameters. Remove the modifier or
+  run `dart fix`; use `parameter_assignments` to forbid reassignment. On language ≤ 3.12,
+  `avoid_final_parameters` + `var_with_no_type_annotation` find them ahead of the bump.
+- A type-promotion soundness fix, marked *Breaking change* (SDK #62889).
+- `avoid_private_typedef_functions` and `one_member_abstracts` are deprecated.
+- New `dart format` style at language ≥ 3.13 (imports separated into sections, wider block
+  formatting) → **reformat in a separate commit** when bumping.
+- `dart format` crashed on enums with primary constructors: fixed in **3.13.2**
+  (2026-08-25).
+
+**3.14** (2026-11-11):
+
+- The synchronous `Isolate` APIs that appeared in 3.13 (`Isolate.runSync`,
+  `Isolate.create`, `Isolate.shutdownSync`, …) are **removed** — exposed by accident.
+  Never prescribe them.
+- `toString()` on SIMD values (`Float32x4`, `Int32x4`, `Float64x2`) returns `'V128'`.
+- `Process` on macOS spawns through `posix_spawn`: `PATH` is resolved with the parent's
+  `PATH` — pass an absolute `executable` path.
+- `dart:mirrors` is deprecated (`deprecated_member_use`); removal is announced for Dart 4.
+- `dart.library.isolate` evaluates to `false` under dart2wasm.
+
+**[OFFICIAL]** (SDK CHANGELOG 3.13.0 / 3.13.2 / 3.14.0)
+
+## Moving a package to a newer language version — `dart migrate`
+
+`dart migrate` (Dart 3.14) raises `environment.sdk` and applies the fixes the new language
+version requires. **[OFFICIAL]** (dart.dev `tools/dart-migrate`)
+
+- Projects whose lower bound is ≥ 3.0 only.
+- Without `--target-sdk` it raises the lower bound by **one** minor (`^3.12.0` →
+  `^3.13.0`); the target can never exceed the installed SDK.
+- `--dry-run`, `--apply`, `--target-sdk`, `--step=prepare|bump|cleanup|all`; the default is
+  `prepare,bump`, `cleanup` (adopting new features) is optional.
+- A dependency check runs first; if any step fails, nothing is modified.
+- It does not check version control → **commit before `--apply`**.
+- `dart migrate` runs its own migrations whatever lints are enabled; `dart fix` only fixes
+  diagnostics of **enabled** lints and never touches the SDK constraint.
+- **Pub workspaces — two official texts disagree**: the 3.14.0 CHANGELOG says *"Dependent
+  packages migrate together in lockstep"*; `tools/dart-migrate` says it *"doesn't support Pub
+  workspaces yet"*. 3.14.3 (2026-12-08) rejects workspace roots (SDK #65165). In a
+  workspace: update each member's `pubspec.yaml`, then `dart fix --apply` and
+  `dart analyze` across the workspace (Dart 4 guide, SDK #65176).
+
+Two related tools:
+
+- `dart run -e` / `--eval` (3.14) needs a complete program with `main()` —
+  `dart run -e 'print(1)'` is refused; pin a package with `-P '<pkg>:<constraint>'` (`:`,
+  not `@`).
+- `dart run <pkg>[:<exe>]@[<descriptor>]` (3.12) runs a remote package's executable,
+  compiled AOT — no VM options or debugging flags.
+
 ## `_` is non-binding since Dart 3.7
 
 Variables and parameters named `_` are **non-binding**: they can no longer be read or
@@ -135,10 +225,10 @@ post. Treat as *recent*, not as long-settled practice.
 
 ## Features that must not be presented as stable
 
-- **Primary constructors** — documented as an **experimental** language feature
-  (dart.dev/language/primary-constructors; the 3.12 "What's new" page calls them
-  "experimental primary constructors"). Do not generate code relying on them without an
-  experiment flag.
+- **The `use_primary_constructors` lint** — announced *experimental* in the 3.13.0
+  CHANGELOG, its dart.dev page answers 404, absent from `linter_rules.json`, removed by
+  `very_good_analysis` 11.1.0-rc.1. Primary constructors themselves are stable since
+  language 3.13.
 - **Private named parameters** — documented as a new feature in the 3.12 cycle. Check the
   minimum language version before use.
 - Experimental lints: `unsafe_variance`, `avoid_futureor_void`, `unnecessary_async`,

@@ -3,6 +3,19 @@
 Source levels: **[OFFICIAL]** docs.flutter.dev/api.flutter.dev · **[TOOLED]** enforced by a
 tool · **[PRACTITIONER]** recognised maintainer/GDE · **[WIDESPREAD]** common but unnormed.
 
+- [The three layers and their trade-offs](#the-three-layers-and-their-trade-offs)
+- [Testing by architecture layer](#testing-by-architecture-layer)
+- [Testing state (bloc)](#testing-state-bloc)
+- [Golden tests and their fragility](#golden-tests-and-their-fragility)
+- [Fakes and mocks](#fakes-and-mocks)
+- [Async, streams and time](#async-streams-and-time)
+- [Plugin-dependent code](#plugin-dependent-code)
+- [Finders after the Material decoupling](#finders-after-the-material-decoupling)
+- [File organisation](#file-organisation)
+- [Coverage and its limits](#coverage-and-its-limits)
+- [The six documented test anti-patterns](#the-six-documented-test-anti-patterns)
+- [Testability checklist](#testability-checklist)
+
 ## The three layers and their trade-offs
 
 | Trade-off | Unit | Widget | Integration |
@@ -69,6 +82,10 @@ safe in CI) from **platform** goldens (per OS, excluded from CI). Lock down them
 `surfaceSize` and `devicePixelRatio`, and run goldens on Linux in CI. **[OFFICIAL for
 `matchesGoldenFile`/Ahem; PRACTITIONER (VGV/LeanCode) for Alchemist]** Confidence: High.
 
+`alchemist` 0.15.0 is migrated to `material_ui`/`cupertino_ui` and expects `material_ui`'s
+`ThemeData`: *"Projects that still import package:flutter/material.dart should stay on 0.14.x"*
+**[PRACTITIONER (alchemist changelog)]**.
+
 ## Fakes and mocks
 
 **Statement.** Prefer wrapping plugin/service calls behind your own API, which is then
@@ -79,10 +96,19 @@ generation"*; `extends Mock implements X`. `registerFallbackValue(FakeX())` is *
 for non-primitive types used with `any()`, and belongs in `setUpAll`. Without it mocktail
 throws: *"a test tried to use `any` or `captureAny` on a parameter of type …, but
 registerFallbackValue was not previously called to register a fallback value"*.
-Alternative: `mockito` (`@GenerateMocks` + `build_runner`).
+Alternative: `mockito` with `build_runner` — its README (5.9.1, 2026-12-17): *"The recommended
+API is `@GenerateNiceMocks`."* A nice mock returns a simple legal value for a missing stub; a
+`@GenerateMocks` mock throws (except for `void`/`Future<void>`) — still supported, and the README
+does not say which suits a project that wants a missing stub to fail loudly.
+**[PRACTITIONER (maintainer README)]** (Source now lives in `dart-lang/build`.)
 
-**VGV core kit** **[PRACTITIONER]**: `mocktail`, `bloc_test`, `alchemist`, `mockingjay`
-(navigation mocks), `flame_test`. Confidence: High.
+**VGV core kit** **[PRACTITIONER]**: `mocktail`, `bloc_test`, `alchemist`, `flame_test`.
+Confidence: High.
+
+`mockingjay` is **discontinued** (`isDiscontinued`, `replacedBy: go_router`, repository
+archived): test navigation through Navigator 2.0 with an injected router, or a
+`NavigatorObserver` plus hand-written doubles.
+**[PRACTITIONER (VGV `DEPRECATION.md`) + pub.dev registry, 2026-12-19]**
 
 ## Async, streams and time
 
@@ -116,6 +142,19 @@ Official solutions, in order of preference:
 Note: *"Plugin implementations that only use Dart will work in unit tests. This is an
 implementation detail… tests shouldn't rely on it."* **[OFFICIAL]** Confidence: High.
 
+## Finders after the Material decoupling
+
+`flutter_test` still imports `package:flutter/material.dart` (`Tooltip`, `Card`; issue #186966
+open, P1). At 3.50.3 `find.byTooltip` matches the SDK `Tooltip`, then a `RawTooltip` whose
+`semanticsTooltip` equals the message — so it **misses** a `material_ui` tooltip only when
+`excludeFromSemantics: true` (the `NavigationDestination` case) or when the message is empty.
+The maintainer's advice (#191063): *"Don't use find.byTooltip, and instead write/copy your
+own"* — `material_ui`'s own `findByTooltip` (in its `test/finders.dart`, not exported) is the
+model; `byTooltip` is not deprecated. `isInCard` looks for the SDK `Card` type, so it does not
+see a `material_ui` `Card` (read from the code, not executed). Migrated screens must be tested
+**in debug**: missing-ancestor assertions only fire there (`flutter-ui-interaction`).
+**[OFFICIAL source at tag 3.50.3 + PRACTITIONER (maintainer comment)]** Dated 2026-12-20.
+
 ## File organisation
 
 `test/` mirrors the structure of `lib/`, one `_test.dart` per source file — barrel files do
@@ -129,15 +168,23 @@ scenario per test, even if that means more tests — preferred for readability a
 Measure coverage, but assert **behaviour**, not line execution.
 
 VGV targets 100% line coverage — *"the only threshold that guarantees every line you ship has
-been executed by at least one test"* — enforced in CI through `very_good_coverage` (GitHub
-Action, `min_coverage`, glob `exclude`) or
-`very_good test --coverage --min-coverage 100 --exclude-coverage "*.g.dart"`.
+been executed by at least one test"* — enforced in CI by
+`very_good test --coverage --min-coverage 100 --exclude-coverage "*.g.dart"` (`very_good_cli`
+1.8.0, which requires Dart `^3.14.0`; `--min-coverage` alone enables collection), or the
+reusable workflow
+`VeryGoodOpenSource/very_good_workflows/.github/workflows/flutter_package.yml@v2` (inputs
+`min_coverage`, default 100, and `coverage_excludes`, space-separated globs). The
+`very_good_coverage` GitHub Action is **deprecated and archived since 2026-03-31** —
+*"has been superseded by Very Good Workflows"*; existing pins still run (tags intact, `node20`).
+Unverified: the pattern semantics of `--exclude-coverage` were not read, and the migration
+guide still points to `@v1` (v2.0.0's only break: `run_bloc_lint` defaults to `false`).
+Facts dated 2026-12-20.
 
 **Explicit limit:** 100% does not eliminate bugs. A test that generates coverage without a
 meaningful `expect`/`verify` *"doesn't really tell any valuable information about what the
 widget should do."* Every test must end in at least one `expect` or `verify`. For an existing
 project, start from current coverage and raise it progressively.
-**[PRACTITIONER (VGV) — secondary; TOOLED for the action]** Confidence: High.
+**[PRACTITIONER (VGV) — secondary; TOOLED for the CLI and workflow]** Confidence: High.
 
 ## The six documented test anti-patterns
 

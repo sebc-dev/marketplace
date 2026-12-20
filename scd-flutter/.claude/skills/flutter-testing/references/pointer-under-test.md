@@ -12,6 +12,15 @@ The *behaviour* being asserted — what `MouseRegion` promises, how a cursor res
 drag does not scroll — is `flutter-ui-interaction`'s, in its `pointer-and-desktop.md`. This page
 is only the instrument.
 
+- [Two objects, and the line between them](#two-objects-and-the-line-between-them)
+- [There is no `tester.hover`](#there-is-no-testerhover)
+- [The five lines that simulate a hover](#the-five-lines-that-simulate-a-hover)
+- [`moveTo` decides for you, and `hover` asserts](#moveto-decides-for-you-and-hover-asserts)
+- [Pumping: the move is not the whole story](#pumping-the-move-is-not-the-whole-story)
+- [The wheel](#the-wheel)
+- [The secondary button](#the-secondary-button)
+- [Name the silence](#name-the-silence)
+
 ## Two objects, and the line between them
 
 They look interchangeable in a test file and are not `[OFFICIAL]`:

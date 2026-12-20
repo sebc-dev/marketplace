@@ -4,8 +4,14 @@ The actionable chains for Android and iOS. Desktop packaging — MSIX, macOS not
 entitlements, Snap — is in `flutter-architecture`, which owns the desktop target.
 
 Sources reflect **Flutter 3.44** — the Android deployment page updated 2026-07-31, the iOS
-page 2026-05-05. Store requirements are the most perishable content here: re-check before
+page 2026-05-05; supported-platform floors re-sourced against 3.50.3 (2026-12-19). Store
+requirements are the most perishable content here: re-check before
 relying on a date-sensitive claim.
+
+- [Android](#android)
+- [iOS](#ios)
+- [Version and build number](#version-and-build-number)
+- [Release security](#release-security)
 
 ## Android
 
@@ -51,10 +57,12 @@ The chain, in order `[OFFICIAL, High]`:
 5. **Upload**, by any of three documented routes: Apple Transporter,
    `xcrun altool --upload-app`, or Xcode's Validate/Distribute flow.
 
-Flutter supports **iOS 13 and later**.
+Flutter supports **iOS 15 to 27** (`reference/supported-platforms`; template
+`IPHONEOS_DEPLOYMENT_TARGET = 15.0` since 3.47) — `deployment/ios.md` still says *"Flutter
+supports iOS 13 and later"*: two official pages disagree, the template decides what `flutter
+create` produces. App Store uploads need **Xcode 26+** since 2026-04-28.
 
-The iOS UIScene lifecycle migration (Flutter 3.38) is mandated by Apple and is required, not
-optional `[OFFICIAL]`.
+The UIScene migration rule lives in the skill body, *Toolchain upgrades*.
 
 ## Version and build number
 
@@ -102,6 +110,5 @@ practices, all of the "keep updated" kind**: keep the Flutter SDK current, keep 
 current, keep your copy of Flutter current. It says nothing about certificate pinning,
 root/jailbreak detection, secure storage, or supply-chain verification beyond updating.
 
-That silence is reported as silence. See the skill's *Name the silence* section: pinning exists
-at the API level (`SecurityContext`, `HttpClient`, unsupported on web) with no official guidance
-on *when* to pin, and the absence of a rule is not a rule against.
+That silence is Flutter's only: integrity, attestation and root detection are routed from the
+skill's *Name the silence* section, and certificate pinning belongs to `flutter-data`.

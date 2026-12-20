@@ -5,6 +5,11 @@ into several packages, putting a package on pub.dev, and running the build somew
 than a laptop. The everyday build path — flavors, constraints, signing, size — stays in the
 skill body.
 
+- [Monorepos](#monorepos)
+- [Publishing to pub.dev](#publishing-to-pubdev)
+- [CI/CD](#cicd)
+- [Symbols for crash reports](#symbols-for-crash-reports)
+
 <monorepos>
 ## Monorepos
 
@@ -74,4 +79,42 @@ What a pipeline has to solve regardless of platform:
 
 Secrets reach the build through the CI secret store, never through the repository — the same
 rule as the keystore, and the reason `key.properties` is gitignored rather than templated.
+
+**Global tools in CI — leave `dart pub global` before Dart 4** (tentatively Q2 2027)
+`[OFFICIAL]`: `activate` → `dart install` (3.10), `run` → `dart run <pkg>[:<exe>]@` (3.12),
+`list` → `dart installed`, `deactivate` → `dart uninstall`; the same for `flutter pub global`;
+`flutter install` / `flutter run` are not replacements. `dart install` builds AOT executables
+into `$DART_DATA_HOME/install/bin` (add it to `PATH`; VM options can no longer be passed at run
+time). The deprecation of `pub global` is listed for Dart 3.15, still "Unreleased".
+
+Executed 2026-12-20 under Dart 3.14.4 on Linux: `pana` 0.23.20, `very_good_cli` 1.8.0, `melos`
+8.11.1, `flutter_gen` 5.15.1 and `fvm` 4.3.2 install and start; **none documents `dart install`
+in its README**; `very_good update` reinstalls through `dart pub global activate`; `pana` has
+neither `--version` nor `--help`; `melos` needs ≥ 8.10.2 for its IntelliJ templates when
+installed this way. Sub-commands were not exercised, macOS and Windows not tested. `fvm`'s
+recommended install is its own script, not pub.
 </cicd>
+
+<symbols>
+## Symbols for crash reports
+
+The `--split-debug-info` directory is only useful once a crash reporter has it.
+
+- **Windows x64**: `--split-debug-info` produces a **PDB** file that `flutter symbolize` does
+  not read — load it in a Windows debugger such as WinDbg `[OFFICIAL]`.
+- **Sentry**: upload with `sentry_dart_plugin` after the release build, written **`dart run
+  sentry_dart_plugin`** (the install page still writes `flutter pub run …`) `[MAINTAINER]`.
+  3.6.0 bundles Sentry CLI v3 (self-hosted ≥ 24.11.1); 3.7.0 uploads R8 mappings (matched
+  automatically with `sentry_flutter` ≥ 10.8.0); 3.8.0 finds the Dart obfuscation map itself.
+- **Crashlytics, Android**: `firebase crashlytics:symbols:upload --app=… PATH/TO/symbols`
+  (Firebase CLI ≥ 11.9.0), **before the first crash** of an obfuscated build `[OFFICIAL]`.
+- **Crashlytics, Apple under SwiftPM**: the build phase *"[firebase_crashlytics] Crashlytics
+  Upload Symbols"* written by `flutterfire configure` (FlutterFire CLI ≥ 1.4.1 looks for the
+  script under `$BUILD_DIR/SourcePackages/checkouts/firebase-ios-sdk/Crashlytics/run`; 1.5.0
+  waits for the dSYM). **Disagreement, not settled**: the Firebase iOS page prescribes
+  `${BUILD_DIR%/Build/*}/SourcePackages/checkouts/firebase-ios-sdk/Crashlytics/run`, which
+  FlutterFire declares unusable for Flutter, and the Firebase Flutter page gives only the
+  CocoaPods path `$PODS_ROOT/FirebaseCrashlytics/upload-symbols`, dead with Firebase iOS SDK 13
+  (no more CocoaPods). Real behaviour on 3.50.3 not executed.
+- **Wasm**: no `flutter symbolize` for Wasm (dart-lang/sdk #60711, open) — `flutter-architecture`.
+</symbols>

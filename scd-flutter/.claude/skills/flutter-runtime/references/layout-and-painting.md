@@ -7,6 +7,14 @@ Sources reflect **Flutter 3.44**: the `IntrinsicWidth`/`IntrinsicHeight`, `Rende
 `RenderObject`, `CustomPaint` and `CustomPainter` dartdocs, plus *Understanding constraints* and
 *Common Flutter errors* `[OFFICIAL]`.
 
+- [Intrinsic passes and the LayoutBuilder invariant](#intrinsic-passes-and-the-layoutbuilder-invariant)
+- [The descent ladder](#the-descent-ladder)
+- [NestedScrollView](#nestedscrollview)
+- [Implementing intrinsics on a RenderBox](#implementing-intrinsics-on-a-renderbox)
+- [The shouldRepaint contract](#the-shouldrepaint-contract)
+- [Animating a painter without rebuilding](#animating-a-painter-without-rebuilding)
+- [Choosing the level, in one more sentence each](#choosing-the-level-in-one-more-sentence-each)
+
 ## Intrinsic passes and the LayoutBuilder invariant
 
 **Intrinsic passes are quadratic in the worst case.** `IntrinsicWidth`/`IntrinsicHeight`
